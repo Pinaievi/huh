@@ -1,0 +1,130 @@
+openapi: 3.1.0
+servers: 
+  - url: http://localhost:3000
+info:
+  title: Node template project
+  version: 0.0.1
+
+paths:
+  /health/live:
+    get:
+      operationId: livenessProbe
+      summary: Liveness Probe
+      responses:
+        '200':
+          $ref: '#/components/responses/LivenessSuccess'
+
+  /health/ready:
+    get:
+      operationId: readinessProbe
+      summary: Readiness Probe
+      responses:
+        '200':
+          $ref: '#/components/responses/ReadinessSuccess'
+        '503':
+          $ref: '#/components/responses/ReadinessFailure'
+
+components:
+  responses:
+    LivenessSuccess:
+      description: Healthy state.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/LivenessSuccess'
+    ReadinessSuccess:
+      description: Healthy (ok) or Degraded (warn) state.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ReadinessSuccess'
+    ReadinessFailure:
+      description: Unhealthy (error) state.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ReadinessError'
+
+  schemas:
+    LivenessSuccess:
+      allOf:
+        - $ref: '#/components/schemas/BaseHealthResponse'
+        - type: object
+          properties:
+            status:
+              type: string
+              const: ok
+            probe:
+              type: string
+              const: liveness
+          required: [status, probe]
+
+    ReadinessSuccess:
+      allOf:
+        - $ref: '#/components/schemas/BaseHealthResponse'
+        - type: object
+          properties:
+            status:
+              type: string
+              enum: [ok, warn]
+            probe:
+              type: string
+              const: readiness
+          required: [status, probe]
+
+    ReadinessError:
+      allOf:
+        - $ref: '#/components/schemas/BaseHealthResponse'
+        - type: object
+          properties:
+            status:
+              type: string
+              const: error
+            probe:
+              type: string
+              const: readiness
+          required: [status, probe]
+
+    BaseHealthResponse:
+      type: object
+      required: [details]
+      properties:
+        info:
+          type: object
+          description: "Contains only dependencies that are 'up'. No messages allowed."
+          additionalProperties:
+            $ref: '#/components/schemas/ServiceUp'
+        error:
+          type: object
+          description: "Contains only dependencies that are 'down'. Message is mandatory."
+          additionalProperties:
+            $ref: '#/components/schemas/ServiceDown'
+        details:
+          type: object
+          description: 'Contains all dependencies (up or down).'
+          additionalProperties:
+            oneOf:
+              - $ref: '#/components/schemas/ServiceUp'
+              - $ref: '#/components/schemas/ServiceDown'
+
+    ServiceUp:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: up
+      not:
+        required: [message]
+      additionalProperties: false
+
+    ServiceDown:
+      type: object
+      required: [status, message]
+      properties:
+        status:
+          type: string
+          const: down
+        message:
+          type: string
+      additionalProperties: false
