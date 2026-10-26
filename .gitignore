@@ -1,3 +1,2 @@
-telegram/config/.env
 __pycache__/
-telegram/__pycache__/
+.env

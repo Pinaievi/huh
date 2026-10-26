@@ -1,6 +1,29 @@
 # Trello+ 
 We're trying to recreate Trello as a local project. The main feature is reminders, which can be sent just like on the website or as notifications on Telegram. 
 
+## Notification service (`notifier/`)
+
+Sends reminders to Telegram, Viber and WhatsApp through one interface:
+`send_message(messenger, recipient, text)`.
+
+```
+notifier/
+├── main.py            # entry point: starts the Telegram bot
+├── config.py          # loads config/.env
+├── config/.env        # secrets (git-ignored), see .env.example
+├── database.py        # DB access (placeholders for now)
+├── notification.py    # message texts, same for every messenger
+├── handlers/          # Telegram bot commands
+└── messengers/        # one sender per messenger behind a common interface
+    ├── base.py        # Messenger enum, MessageSender, MessengerError
+    ├── telegram.py
+    ├── viber.py
+    └── whatsapp.py
+```
+
+Run from `notifier/`: `python main.py`. Viber and WhatsApp are enabled only
+when their variables are set in `config/.env`.
+
 Authentication
 
 ```mermaid

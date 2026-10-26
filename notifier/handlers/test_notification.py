@@ -3,6 +3,7 @@ from aiogram.filters import Command
 from aiogram.types import Message
 
 from database import get_task_id, get_user_id
+from messengers import Messenger
 from notification import send_deadline_notification
 
 router = Router()
@@ -16,4 +17,4 @@ async def cmd_test_notification(message: Message) -> None:
         return
 
     task_id = await get_task_id(user_id)
-    await send_deadline_notification(message.bot, user_id, task_id)
+    await send_deadline_notification(Messenger.TELEGRAM, str(user_id), task_id)
