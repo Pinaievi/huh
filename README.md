@@ -1,6 +1,12 @@
 # Trello+ 
 We're trying to recreate Trello as a local project. The main feature is reminders, which can be sent just like on the website or as notifications on Telegram. 
 
+## Documentation
+
+- [Backend API documentation](backend/README.md)
+- [OpenAPI contract](backend/docs/openapi.yaml)
+- Interactive Swagger UI: `http://localhost:3000/api/docs` when the backend runs outside production
+
 Authentication
 
 ```mermaid
@@ -11,7 +17,7 @@ sequenceDiagram
     participant Database
 
     User->>Frontend: Enter credentials
-    Frontend->>Backend API: POST /auth/login
+    Frontend->>Backend API: POST /api/auth/login
     Backend API->>Database: Find user by email
     Database-->>Backend API: User record
     Backend API->>Backend API: Verify hash
