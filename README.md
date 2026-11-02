@@ -3,7 +3,7 @@ We're trying to recreate Trello as a local project. The main feature is reminder
 
 ## Notification service (`notifier/`)
 
-Sends reminders to Telegram and WhatsApp through one interface:
+Sends reminders to Telegram through one interface:
 `send_message(messenger, recipient, text)`.
 
 ```
@@ -16,12 +16,10 @@ notifier/
 ├── handlers/          # Telegram bot commands
 └── messengers/        # one sender per messenger behind a common interface
     ├── base.py        # Messenger enum, MessageSender, MessengerError
-    ├── telegram.py
-    └── whatsapp.py
+    └── telegram.py
 ```
 
-Run from `notifier/`: `python main.py`. WhatsApp is enabled only
-when its variables are set in `config/.env`.
+Run from `notifier/`: `python main.py`.
 
 ### HTTP API for the website
 
@@ -32,10 +30,20 @@ The website passes the messenger and the recipient's address in the request:
 POST /notifications
 Authorization: Bearer <NOTIFIER_API_TOKEN>
 
-{"messenger": "whatsapp", "recipient": "+380 50 123 45 67", "task_id": "42"}
+{"messenger": "telegram", "recipient": "123456789", "task_id": "42"}
 ```
 
-`recipient` is Telegram chat ID or WhatsApp phone number.
+`POST /sprints/completed` (stub) notifies a whole team and sends "Sprint <id> is completed."
+The sprint report is not included yet.
+
+```
+{"messenger": "telegram", "recipients": ["123456789", "987654321"], "sprint_id": "5"}
+```
+
+Every recipient is tried. The response lists `sent` and `failed` (with the error) recipients;
+`502` means at least one failed, so the website can notify only those on-site.
+
+`recipient` is the user's Telegram chat ID.
 Responses: `200` sent, `400` bad request, `401` bad token, `502` delivery failed
 (the website should then fall back to an on-site notification).
 

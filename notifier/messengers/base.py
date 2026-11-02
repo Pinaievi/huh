@@ -4,7 +4,6 @@ from enum import StrEnum
 
 class Messenger(StrEnum):
     TELEGRAM = "telegram"
-    WHATSAPP = "whatsapp"
 
 
 class MessengerError(Exception):
@@ -16,4 +15,4 @@ class MessageSender(ABC):
 
     @abstractmethod
     async def send(self, recipient: str, text: str) -> None:
-        """Deliver `text` to `recipient` (chat ID / phone number)."""
+        """Deliver `text` to `recipient` (chat ID)."""
