@@ -43,6 +43,13 @@ The sprint report is not included yet.
 Every recipient is tried. The response lists `sent` and `failed` (with the error) recipients;
 `502` means at least one failed, so the website can notify only those on-site.
 
+`POST /tasks/updated` (stub) works the same way for a changed task and sends
+"Task <id> was changed." What exactly changed is not included yet.
+
+```
+{"messenger": "telegram", "recipients": ["123456789", "987654321"], "task_id": "42"}
+```
+
 `recipient` is the user's Telegram chat ID.
 Responses: `200` sent, `400` bad request, `401` bad token, `502` delivery failed
 (the website should then fall back to an on-site notification).
