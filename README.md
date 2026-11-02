@@ -3,7 +3,7 @@ We're trying to recreate Trello as a local project. The main feature is reminder
 
 ## Notification service (`notifier/`)
 
-Sends reminders to Telegram, Viber and WhatsApp through one interface:
+Sends reminders to Telegram and WhatsApp through one interface:
 `send_message(messenger, recipient, text)`.
 
 ```
@@ -17,12 +17,27 @@ notifier/
 └── messengers/        # one sender per messenger behind a common interface
     ├── base.py        # Messenger enum, MessageSender, MessengerError
     ├── telegram.py
-    ├── viber.py
     └── whatsapp.py
 ```
 
-Run from `notifier/`: `python main.py`. Viber and WhatsApp are enabled only
-when their variables are set in `config/.env`.
+Run from `notifier/`: `python main.py`. WhatsApp is enabled only
+when its variables are set in `config/.env`.
+
+### HTTP API for the website
+
+When `NOTIFIER_API_TOKEN` is set, `python main.py` also serves `POST /notifications`.
+The website passes the messenger and the recipient's address in the request:
+
+```
+POST /notifications
+Authorization: Bearer <NOTIFIER_API_TOKEN>
+
+{"messenger": "whatsapp", "recipient": "+380 50 123 45 67", "task_id": "42"}
+```
+
+`recipient` is Telegram chat ID or WhatsApp phone number.
+Responses: `200` sent, `400` bad request, `401` bad token, `502` delivery failed
+(the website should then fall back to an on-site notification).
 
 Authentication
 
