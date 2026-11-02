@@ -10,13 +10,13 @@ It adds a "warning" status alongside "ok" and "error", as unavailable third-part
 
 We expose two primary endpoints. **Never expose these routes to the public internet.**
 
-### `GET /health/live` (Liveness)
+### `GET /api/health/live` (Liveness)
 * **Purpose:** Tells the container orchestrator if the process has crashed or deadlocked.
 * **Logic:** Returns `200` immediately if the Node.js event loop is responsive.
 * **Action on Failure:** Orchestrator should restart the application automatically.
 * **Alerting:** Critical error. Should be reported to the team.
 
-### `GET /health/ready` (Readiness)
+### `GET /api/health/ready` (Readiness)
 * **Purpose:** Tells the load balancer if the container should receive traffic.
 * **Logic:** Checks all critical and non-critical dependencies.
 * **Action on Failure:** ALB stops routing traffic to this specific container.
@@ -32,7 +32,7 @@ Use [../database/health.service.ts] as an example for adding a health check to o
 
 ### Security: Restricting Access
 
-**Prohibit public access to `/health/*` on the LB level.** These routes leak internal architecture details.
+**Prohibit public access to `/api/health/*` on the LB level.** These routes leak internal architecture details.
 
 ### Alerting Configuration
 

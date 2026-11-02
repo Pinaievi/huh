@@ -67,7 +67,7 @@ pnpm run db:migrate
 pnpm run start:dev
 
 # OpenAPI/Swagger UI (dev / test only; disabled when NODE_ENV=production)
-# http://localhost:3000/docs
+# http://localhost:3000/api/docs
 
 # Debug mode
 pnpm run start:debug
@@ -76,6 +76,37 @@ pnpm run start:debug
 pnpm run build
 pnpm run start:prod
 ```
+
+## API Documentation
+
+The complete API contract is available in [docs/openapi.yaml](docs/openapi.yaml).
+When running in development or test mode, the same API is available as
+interactive Swagger UI at [http://localhost:3000/api/docs](http://localhost:3000/api/docs).
+
+Authentication is cookie-based:
+
+- `POST /api/auth/login` sets the `access_token` and `refresh_token` httpOnly cookies.
+- Protected routes read the `access_token` cookie.
+- `POST /api/auth/refresh` rotates both cookies.
+- `POST /api/auth/logout` clears both cookies.
+
+### Endpoint inventory
+
+| Area | Endpoints |
+| --- | --- |
+| Authentication | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/password/change`, `POST /api/auth/refresh`, `POST /api/auth/logout` |
+| Users | `GET/PATCH/DELETE /api/users/me` |
+| Boards | `POST/GET /api/boards`, `GET/PATCH/DELETE /api/boards/:boardId` |
+| Members | `POST/GET /api/boards/:boardId/members`, `GET/PATCH/DELETE /api/boards/:boardId/members/:memberId` |
+| Columns | `POST/GET /api/boards/:boardId/columns`, `GET/PATCH/DELETE /api/boards/:boardId/columns/:columnId` |
+| Sprints | `POST/GET /api/boards/:boardId/sprints`, `GET/PATCH/DELETE /api/boards/:boardId/sprints/:sprintId` |
+| Tasks | `POST/GET /api/boards/:boardId/tasks`, `GET/PATCH/DELETE /api/boards/:boardId/tasks/:taskId` |
+| Assignments | `POST /api/boards/:boardId/tasks/:taskId/assignments`, `DELETE /api/boards/:boardId/tasks/:taskId/assignments/:assignmentId` |
+| Health | `GET /api/health/live`, `GET /api/health/ready` |
+
+Board, column and sprint management mutations require the board owner.
+Task and board resources require board membership. Validation is performed
+with the Zod schemas used by the corresponding DTOs.
 
 ### Docker Compose (API + Postgres)
 

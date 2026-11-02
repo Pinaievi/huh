@@ -1,112 +1,1312 @@
 openapi: 3.1.0
-servers: 
-  - url: http://localhost:3000
 info:
-  title: Node template project
-  version: 0.0.1
+  title: Huh API
+  description: |
+    HTTP API for boards, columns, sprints, tasks, memberships and
+    authentication. Authentication uses httpOnly cookies set by the auth
+    endpoints. Swagger UI is available at `/api/docs` outside production.
+  version: 1.0.0
+servers:
+  - url: http://localhost:3000
+    description: Local development
+tags:
+  - name: auth
+  - name: users
+  - name: boards
+  - name: members
+  - name: columns
+  - name: sprints
+  - name: tasks
+  - name: health
 
 paths:
-  /health/live:
-    get:
-      operationId: livenessProbe
-      summary: Liveness Probe
+  /api/auth/register:
+    post:
+      tags: [auth]
+      summary: Register a user
+      operationId: register
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
       responses:
-        '200':
-          $ref: '#/components/responses/LivenessSuccess'
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicUser'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          description: Email is already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
-  /health/ready:
+  /api/auth/login:
+    post:
+      tags: [auth]
+      summary: Log in and set access and refresh cookies
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '201':
+          description: Cookies were set; response body is empty
+        '400':
+          description: Invalid credentials or request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/auth/password/change:
+    post:
+      tags: [auth]
+      summary: Change the current user's password
+      operationId: changePassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeRequest'
+      responses:
+        '201':
+          description: Password changed; response body is empty
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/auth/refresh:
+    post:
+      tags: [auth]
+      summary: Rotate the refresh token and set new auth cookies
+      operationId: refresh
+      security:
+        - accessCookie: []
+          refreshCookie: []
+      requestBody:
+        required: false
+      responses:
+        '201':
+          description: Cookies were rotated; response body is empty
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/auth/logout:
+    post:
+      tags: [auth]
+      summary: Clear auth cookies
+      operationId: logout
+      security: []
+      responses:
+        '201':
+          description: Cookies were cleared; response body is empty
+
+  /api/users/me:
     get:
-      operationId: readinessProbe
-      summary: Readiness Probe
+      tags: [users]
+      summary: Get the current user
+      operationId: getCurrentUser
       responses:
         '200':
-          $ref: '#/components/responses/ReadinessSuccess'
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags: [users]
+      summary: Update the current user
+      operationId: updateCurrentUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Email is already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags: [users]
+      summary: Delete the current user
+      operationId: deleteCurrentUser
+      responses:
+        '200':
+          description: User deleted; response body is empty
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/boards:
+    post:
+      tags: [boards]
+      summary: Create a board with default columns
+      operationId: createBoard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBoardRequest'
+      responses:
+        '201':
+          description: Board created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Board'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    get:
+      tags: [boards]
+      summary: List boards of the current user
+      operationId: listBoards
+      responses:
+        '200':
+          description: Boards ordered by creation time descending
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Board'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/boards/{boardId}:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+    get:
+      tags: [boards]
+      summary: Get a board
+      operationId: getBoard
+      responses:
+        '200':
+          description: Board
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Board'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [boards]
+      summary: Update a board (owner only)
+      operationId: updateBoard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateBoardRequest'
+      responses:
+        '200':
+          description: Updated board
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Board'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [boards]
+      summary: Delete a board (owner only)
+      operationId: deleteBoard
+      responses:
+        '200':
+          description: Board deleted; response body is empty
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/members:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+    post:
+      tags: [members]
+      summary: Add a member (owner only)
+      operationId: addBoardMember
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMembershipRequest'
+      responses:
+        '201':
+          description: Membership created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Membership'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: User is already a member
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      tags: [members]
+      summary: List board members
+      operationId: listBoardMembers
+      responses:
+        '200':
+          description: Board members
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Membership'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/members/{memberId}:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/MemberId'
+    get:
+      tags: [members]
+      summary: Get a board membership
+      operationId: getBoardMember
+      responses:
+        '200':
+          description: Membership
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Membership'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [members]
+      summary: Change a member role (owner only)
+      operationId: updateBoardMember
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMembershipRequest'
+      responses:
+        '200':
+          description: Updated membership
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Membership'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [members]
+      summary: Remove yourself or a member as owner
+      operationId: removeBoardMember
+      responses:
+        '200':
+          description: Membership deleted; response body is empty
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/columns:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+    post:
+      tags: [columns]
+      summary: Create a custom column (owner only)
+      operationId: createBoardColumn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateColumnRequest'
+      responses:
+        '201':
+          description: Column created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Column'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    get:
+      tags: [columns]
+      summary: List board columns
+      operationId: listBoardColumns
+      responses:
+        '200':
+          description: Columns ordered by position
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Column'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/columns/{columnId}:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/ColumnId'
+    get:
+      tags: [columns]
+      summary: Get a board column
+      operationId: getBoardColumn
+      responses:
+        '200':
+          description: Column
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Column'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [columns]
+      summary: Update a column (owner only)
+      operationId: updateBoardColumn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateColumnRequest'
+      responses:
+        '200':
+          description: Updated column
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Column'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [columns]
+      summary: Delete a custom column (owner only)
+      operationId: deleteBoardColumn
+      responses:
+        '200':
+          description: Column deleted; response body is empty
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Default column or column containing tasks cannot be deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/boards/{boardId}/sprints:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+    post:
+      tags: [sprints]
+      summary: Create a sprint (owner only)
+      operationId: createSprint
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSprintRequest'
+      responses:
+        '201':
+          description: Sprint created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sprint'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    get:
+      tags: [sprints]
+      summary: List board sprints
+      operationId: listSprints
+      responses:
+        '200':
+          description: Sprints ordered by start date
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Sprint'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/sprints/{sprintId}:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/SprintId'
+    get:
+      tags: [sprints]
+      summary: Get a sprint
+      operationId: getSprint
+      responses:
+        '200':
+          description: Sprint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sprint'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [sprints]
+      summary: Update a sprint (owner only)
+      operationId: updateSprint
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSprintRequest'
+      responses:
+        '200':
+          description: Updated sprint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sprint'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [sprints]
+      summary: Delete a sprint (owner only)
+      operationId: deleteSprint
+      responses:
+        '200':
+          description: Sprint deleted; response body is empty
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/tasks:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+    post:
+      tags: [tasks]
+      summary: Create a task
+      operationId: createTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaskRequest'
+      responses:
+        '201':
+          description: Task created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    get:
+      tags: [tasks]
+      summary: List board tasks
+      operationId: listTasks
+      responses:
+        '200':
+          description: Tasks ordered by column and position
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Task'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/tasks/{taskId}:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [tasks]
+      summary: Get a task
+      operationId: getTask
+      responses:
+        '200':
+          description: Task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [tasks]
+      summary: Update a task
+      operationId: updateTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTaskRequest'
+      responses:
+        '200':
+          description: Updated task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [tasks]
+      summary: Delete a task (owner only)
+      operationId: deleteTask
+      responses:
+        '200':
+          description: Task deleted; response body is empty
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/tasks/{taskId}/assignments:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/TaskId'
+    post:
+      tags: [tasks]
+      summary: Assign a board member to a task
+      operationId: assignTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAssignmentRequest'
+      responses:
+        '201':
+          description: Assignment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/boards/{boardId}/tasks/{taskId}/assignments/{assignmentId}:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/TaskId'
+      - $ref: '#/components/parameters/AssignmentId'
+    delete:
+      tags: [tasks]
+      summary: Remove a task assignment
+      operationId: unassignTask
+      responses:
+        '200':
+          description: Assignment deleted; response body is empty
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/health/live:
+    get:
+      tags: [health]
+      summary: Liveness probe
+      operationId: livenessProbe
+      security: []
+      responses:
+        '200':
+          description: Process is alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LivenessSuccess'
+
+  /api/health/ready:
+    get:
+      tags: [health]
+      summary: Readiness probe
+      operationId: readinessProbe
+      security: []
+      responses:
+        '200':
+          description: Dependencies are healthy or degraded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessSuccess'
         '503':
-          $ref: '#/components/responses/ReadinessFailure'
+          description: A critical dependency is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessError'
 
 components:
+  securitySchemes:
+    accessCookie:
+      type: apiKey
+      in: cookie
+      name: access_token
+      description: HttpOnly access JWT cookie set by login or refresh.
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: refresh_token
+      description: HttpOnly refresh JWT cookie set by login or refresh.
+  parameters:
+    BoardId:
+      name: boardId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    MemberId:
+      name: memberId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    ColumnId:
+      name: columnId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    SprintId:
+      name: sprintId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    AssignmentId:
+      name: assignmentId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
   responses:
-    LivenessSuccess:
-      description: Healthy state.
+    ValidationError:
+      description: Request validation failed
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/LivenessSuccess'
-    ReadinessSuccess:
-      description: Healthy (ok) or Degraded (warn) state.
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Missing or invalid access cookie
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ReadinessSuccess'
-    ReadinessFailure:
-      description: Unhealthy (error) state.
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: The authenticated user cannot perform this action
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ReadinessError'
-
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource not found or the user is not a board member
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Operation conflicts with the current resource state
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
   schemas:
-    LivenessSuccess:
+    Error:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+        message:
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: string
+        error:
+          type: string
+      required: [statusCode, message]
+    RegisterRequest:
+      type: object
+      required: [username, email, password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          minLength: 6
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          minLength: 6
+    PasswordChangeRequest:
+      type: object
+      required: [oldPassword, newPassword]
+      properties:
+        oldPassword:
+          type: string
+          format: password
+          minLength: 6
+        newPassword:
+          type: string
+          format: password
+          minLength: 6
+    PublicUser:
+      type: object
+      required: [id, username, email, createdAt]
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+        createdAt:
+          type: string
+          format: date-time
+    User:
       allOf:
-        - $ref: '#/components/schemas/BaseHealthResponse'
+        - $ref: '#/components/schemas/PublicUser'
         - type: object
+          required: [notificationChannel, telegramChatId, updatedAt]
           properties:
-            status:
+            notificationChannel:
+              $ref: '#/components/schemas/NotificationChannel'
+            telegramChatId:
               type: string
-              const: ok
-            probe:
+              nullable: true
+            updatedAt:
               type: string
-              const: liveness
-          required: [status, probe]
-
-    ReadinessSuccess:
-      allOf:
-        - $ref: '#/components/schemas/BaseHealthResponse'
-        - type: object
+              format: date-time
+    UpdateUserRequest:
+      type: object
+      minProperties: 1
+      properties:
+        username:
+          type: string
+          minLength: 3
+        email:
+          type: string
+          format: email
+        notificationChannel:
+          $ref: '#/components/schemas/NotificationChannel'
+        telegramChatId:
+          type: string
+          minLength: 1
+          nullable: true
+    Board:
+      type: object
+      required: [id, name, allowEditOthers, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+          nullable: true
+        allowEditOthers:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateBoardRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        allowEditOthers:
+          type: boolean
+    UpdateBoardRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          nullable: true
+        allowEditOthers:
+          type: boolean
+    Membership:
+      type: object
+      required: [id, boardId, userId, role, createdAt, updatedAt, user]
+      properties:
+        id:
+          type: integer
+        boardId:
+          type: integer
+        userId:
+          type: integer
+        role:
+          $ref: '#/components/schemas/BoardRole'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        user:
+          $ref: '#/components/schemas/MemberUser'
+    MemberUser:
+      type: object
+      required: [id, username, email]
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+          nullable: true
+        email:
+          type: string
+          format: email
+    CreateMembershipRequest:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: integer
+          minimum: 1
+    UpdateMembershipRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          $ref: '#/components/schemas/BoardRole'
+    Column:
+      type: object
+      required: [id, boardId, name, kind, position, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        boardId:
+          type: integer
+        name:
+          type: string
+          nullable: true
+        kind:
+          $ref: '#/components/schemas/BoardColumnKind'
+        position:
+          type: integer
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateColumnRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        position:
+          type: integer
+          minimum: 0
+    UpdateColumnRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          nullable: true
+        position:
+          type: integer
+          minimum: 0
+    Sprint:
+      type: object
+      required: [id, boardId, name, startDate, endDate, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        boardId:
+          type: integer
+        name:
+          type: string
+          nullable: true
+        startDate:
+          type: string
+          format: date-time
+          nullable: true
+        endDate:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: '#/components/schemas/SprintStatus'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateSprintRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        startDate:
+          type: string
+          format: date-time
+        endDate:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/SprintStatus'
+    UpdateSprintRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          nullable: true
+        startDate:
+          type: string
+          format: date-time
+          nullable: true
+        endDate:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: '#/components/schemas/SprintStatus'
+    Task:
+      type: object
+      required:
+        [id, boardId, columnId, sprintId, creatorId, parentTaskId, title,
+         description, estimateMinutes, spentMinutes, position, completedAt,
+         createdAt, updatedAt, column, assignees]
+      properties:
+        id:
+          type: integer
+        boardId:
+          type: integer
+        columnId:
+          type: integer
+        sprintId:
+          type: integer
+          nullable: true
+        creatorId:
+          type: integer
+        parentTaskId:
+          type: integer
+          nullable: true
+        title:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        estimateMinutes:
+          type: integer
+          nullable: true
+        spentMinutes:
+          type: integer
+        position:
+          type: integer
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        column:
+          type: object
+          required: [id, name, kind]
           properties:
-            status:
+            id:
+              type: integer
+            name:
               type: string
-              enum: [ok, warn]
-            probe:
-              type: string
-              const: readiness
-          required: [status, probe]
-
-    ReadinessError:
-      allOf:
-        - $ref: '#/components/schemas/BaseHealthResponse'
-        - type: object
-          properties:
-            status:
-              type: string
-              const: error
-            probe:
-              type: string
-              const: readiness
-          required: [status, probe]
-
+              nullable: true
+            kind:
+              $ref: '#/components/schemas/BoardColumnKind'
+        assignees:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskAssignee'
+    TaskAssignee:
+      type: object
+      required: [id, userId, user]
+      properties:
+        id:
+          type: integer
+        userId:
+          type: integer
+        user:
+          $ref: '#/components/schemas/MemberUser'
+    CreateTaskRequest:
+      type: object
+      required: [columnId]
+      properties:
+        columnId:
+          type: integer
+          minimum: 1
+        sprintId:
+          type: integer
+          minimum: 1
+          nullable: true
+        parentTaskId:
+          type: integer
+          minimum: 1
+          nullable: true
+        title:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        estimateMinutes:
+          type: integer
+          minimum: 0
+          nullable: true
+        position:
+          type: integer
+          minimum: 0
+    UpdateTaskRequest:
+      type: object
+      minProperties: 1
+      properties:
+        columnId:
+          type: integer
+          minimum: 1
+        sprintId:
+          type: integer
+          minimum: 1
+          nullable: true
+        title:
+          type: string
+          minLength: 1
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        estimateMinutes:
+          type: integer
+          minimum: 0
+          nullable: true
+        position:
+          type: integer
+          minimum: 0
+    CreateAssignmentRequest:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: integer
+          minimum: 1
+    Assignment:
+      type: object
+      required: [id, taskId, userId]
+      properties:
+        id:
+          type: integer
+        taskId:
+          type: integer
+        userId:
+          type: integer
+    BoardRole:
+      type: string
+      enum: [OWNER, MEMBER]
+    NotificationChannel:
+      type: string
+      enum: [WEB, TELEGRAM]
+    BoardColumnKind:
+      type: string
+      enum: [BACKLOG, IN_PROGRESS, DONE, CUSTOM]
+    SprintStatus:
+      type: string
+      enum: [PLANNED, ACTIVE, COMPLETED]
     BaseHealthResponse:
       type: object
       required: [details]
       properties:
         info:
           type: object
-          description: "Contains only dependencies that are 'up'. No messages allowed."
           additionalProperties:
             $ref: '#/components/schemas/ServiceUp'
         error:
           type: object
-          description: "Contains only dependencies that are 'down'. Message is mandatory."
           additionalProperties:
             $ref: '#/components/schemas/ServiceDown'
         details:
           type: object
-          description: 'Contains all dependencies (up or down).'
           additionalProperties:
             oneOf:
               - $ref: '#/components/schemas/ServiceUp'
               - $ref: '#/components/schemas/ServiceDown'
-
     ServiceUp:
       type: object
       required: [status]
@@ -114,10 +1314,7 @@ components:
         status:
           type: string
           const: up
-      not:
-        required: [message]
       additionalProperties: false
-
     ServiceDown:
       type: object
       required: [status, message]
@@ -128,3 +1325,42 @@ components:
         message:
           type: string
       additionalProperties: false
+    LivenessSuccess:
+      allOf:
+        - $ref: '#/components/schemas/BaseHealthResponse'
+        - type: object
+          required: [status, probe]
+          properties:
+            status:
+              type: string
+              const: ok
+            probe:
+              type: string
+              const: liveness
+    ReadinessSuccess:
+      allOf:
+        - $ref: '#/components/schemas/BaseHealthResponse'
+        - type: object
+          required: [status, probe]
+          properties:
+            status:
+              type: string
+              enum: [ok, warn]
+            probe:
+              type: string
+              const: readiness
+    ReadinessError:
+      allOf:
+        - $ref: '#/components/schemas/BaseHealthResponse'
+        - type: object
+          required: [status, probe]
+          properties:
+            status:
+              type: string
+              const: error
+            probe:
+              type: string
+              const: readiness
+
+security:
+  - accessCookie: []
