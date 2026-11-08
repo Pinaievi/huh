@@ -28,8 +28,6 @@ async def client(senders):
         yield test_client
 
 
-# --- authorization (shared by every endpoint) -------------------------------------------
-
 ENDPOINTS = [
     ("/notifications", {"messenger": "telegram", "recipient": "1", "task_id": "42"}),
     ("/sprints/completed", {"messenger": "telegram", "recipients": ["1"], "sprint_id": "5"}),
@@ -61,7 +59,7 @@ async def test_rejects_bad_credentials(client, senders, path, body, headers):
 
 @pytest.mark.parametrize(("path", "body"), ENDPOINTS)
 async def test_auth_is_checked_before_body_is_parsed(client, path, body):
-    response = await client.post(path, data="not json")  # no auth header
+    response = await client.post(path, data="not json")
 
     assert response.status == 401
 
@@ -84,9 +82,6 @@ async def test_non_ascii_token_is_rejected_not_a_server_error(client):
 async def test_unknown_route_and_method(client, auth_headers):
     assert (await client.post("/nope", headers=auth_headers)).status == 404
     assert (await client.get("/notifications", headers=auth_headers)).status == 405
-
-
-# --- POST /notifications ----------------------------------------------------------------
 
 
 async def test_notification_sent(client, senders, auth_headers):
@@ -125,11 +120,11 @@ async def test_notification_strips_whitespace(client, senders, auth_headers):
 @pytest.mark.parametrize(
     "body",
     [
-        {"messenger": "telegram", "recipient": "1"},  # no task_id
-        {"messenger": "telegram", "task_id": "42"},  # no recipient
-        {"recipient": "1", "task_id": "42"},  # no messenger
-        {"messenger": "viber", "recipient": "1", "task_id": "42"},  # unknown messenger
-        {"messenger": "Telegram", "recipient": "1", "task_id": "42"},  # case-sensitive
+        {"messenger": "telegram", "recipient": "1"},
+        {"messenger": "telegram", "task_id": "42"},
+        {"recipient": "1", "task_id": "42"},
+        {"messenger": "viber", "recipient": "1", "task_id": "42"},
+        {"messenger": "Telegram", "recipient": "1", "task_id": "42"},
         {"messenger": None, "recipient": "1", "task_id": "42"},
         [],
         "text",
@@ -186,8 +181,6 @@ async def test_notification_delivery_failure_is_502(client, senders, auth_header
     assert response.status == 502
     assert await response.json() == {"status": "error", "error": "Telegram: chat not found"}
 
-
-# --- POST /sprints/completed and /tasks/updated (multi-recipient) -----------------------
 
 MULTI = [
     pytest.param("/sprints/completed", "sprint_id", "sprint", id="sprint"),
@@ -291,7 +284,7 @@ async def test_multi_deduplicates_and_normalizes_recipients(
 @pytest.mark.parametrize(
     "extra",
     [
-        {"recipients": "123"},  # not a list
+        {"recipients": "123"},
         {"recipients": None},
         {"recipients": {"a": 1}},
         {"messenger": "viber"},

@@ -1,8 +1,5 @@
 import os
 
-# config.py refuses to import without API_KEY and reads the rest at import time,
-# so the environment has to be set before any project module is imported.
-# Real environment variables win over config/.env, so a developer's .env can't leak in.
 os.environ["API_KEY"] = "123456:TEST"
 os.environ["NOTIFIER_API_TOKEN"] = "test-token"
 os.environ["NOTIFIER_API_HOST"] = "127.0.0.1"

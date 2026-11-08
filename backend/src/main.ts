@@ -1,0 +1,32 @@
+import { NestFactory } from "@nestjs/core";
+import { ConsoleLogger } from "@nestjs/common";
+import cookieParser from "cookie-parser";
+
+import { AppModule } from "./app.module.js";
+import { AppConfig } from "./config.js";
+import { setupSwagger } from "./shared/utils/swagger.js";
+import { ConfigService } from "@nestjs/config/dist/index.js";
+
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule, {
+    logger: new ConsoleLogger({
+      prefix: "{$package_name$}",
+      timestamp: true,
+      json: true,
+    }),
+  });
+  app.use(cookieParser());
+
+  const appConfig = app.get(AppConfig);
+  app.setGlobalPrefix("api");
+  const configService = app.get(ConfigService);
+
+  const nodeEnv = configService.get<AppConfig["NODE_ENV"]>("NODE_ENV");
+
+  setupSwagger(app, nodeEnv === "production");
+
+  await app.listen(appConfig.PORT);
+}
+
+// eslint-disable-next-line @typescript-eslint/no-floating-promises
+bootstrap();

@@ -29,18 +29,12 @@ def unused_port() -> int:
         return sock.getsockname()[1]
 
 
-# --- /start -----------------------------------------------------------------------------
-
-
 async def test_start_greets_user():
     message = make_message()
 
     await start.cmd_start(message)
 
     assert answer_text(message) == "Hello! Welcome to the bot."
-
-
-# --- /test_notification -----------------------------------------------------------------
 
 
 async def test_test_notification_sends_deadline(monkeypatch):
@@ -77,9 +71,6 @@ async def test_test_notification_unregistered_user(monkeypatch):
 
     assert answer_text(message) == "You are not registered yet."
     send.assert_not_awaited()
-
-
-# --- call_own_api -----------------------------------------------------------------------
 
 
 async def test_call_own_api_without_token(monkeypatch):
@@ -128,7 +119,6 @@ async def test_call_own_api_posts_to_the_real_endpoint(live_api):
 
     await test_api.call_own_api(message, "/tasks/updated", "task_id", "42")
 
-    # database.get_user_id echoes the telegram id back, so the recipient is "555".
     live_api["task"].assert_awaited_once_with(Messenger.TELEGRAM, "555", "42")
     text = answer_text(message)
     assert text.startswith("POST /tasks/updated -> 200")
@@ -154,9 +144,6 @@ async def test_call_own_api_reports_bad_token(live_api, monkeypatch):
 
     assert answer_text(message).startswith("POST /tasks/updated -> 401")
     live_api["task"].assert_not_awaited()
-
-
-# --- /test_sprint and /test_change_sprint -----------------------------------------------
 
 
 async def test_test_sprint_calls_sprint_endpoint(monkeypatch):

@@ -12,12 +12,10 @@ def build_deadline_message(task_id: str) -> str:
 
 
 def build_sprint_completed_message(sprint_id: str) -> str:
-    # TODO: add the sprint report (done / not done tasks, time spent) once analytics exist.
     return SPRINT_COMPLETED_TEXT.format(sprint_id=sprint_id)
 
 
 def build_task_updated_message(task_id: str) -> str:
-    # TODO: say what changed (status, assignee, deadline...) and who changed it.
     return TASK_UPDATED_TEXT.format(task_id=task_id)
 
 
