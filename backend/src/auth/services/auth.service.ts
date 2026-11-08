@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 import {
   BadRequestException,
   ConflictException,
@@ -30,7 +31,7 @@ export class AuthService {
       const user = await this.prismaService.user.create({
         data: {
           username: dto.username,
-          email: dto.email,
+          email: dto.email.toLowerCase(),
           passwordHash,
         },
         select: {
@@ -58,17 +59,20 @@ export class AuthService {
 
   async login(dto: LoginDto) {
     const user = await this.prismaService.user.findUnique({
-      where: { email: dto.email },
+      where: { email: dto.email.toLowerCase() },
     });
 
     if (!user?.passwordHash) {
-      throw new BadRequestException("Invalid credentials");
+      throw new UnauthorizedException("Invalid credentials");
     }
 
-    const isPasswordValid = await bcrypt.compare(dto.password, user.passwordHash);
+    const isPasswordValid = await bcrypt.compare(
+      dto.password,
+      user.passwordHash,
+    );
 
     if (!isPasswordValid) {
-      throw new BadRequestException("Invalid credentials");
+      throw new UnauthorizedException("Invalid credentials");
     }
 
     const secret = new TextEncoder().encode(this.jwtSecret);
@@ -84,6 +88,7 @@ export class AuthService {
     const refreshToken = await new jose.SignJWT({
       sub: user.id.toString(),
       type: "refresh",
+      jti: randomUUID(),
     })
       .setProtectedHeader({ alg: "HS256" })
       .setExpirationTime("7d")
@@ -109,7 +114,7 @@ export class AuthService {
     );
 
     if (!isCurrentPasswordValid) {
-      throw new BadRequestException("Old password is wrong");
+      throw new UnauthorizedException("Old password is wrong");
     }
 
     const isSameAsCurrent = await bcrypt.compare(
@@ -125,9 +130,24 @@ export class AuthService {
 
     const newHashedPassword = await bcrypt.hash(dto.newPassword, 10);
 
-    await this.prismaService.user.update({
-      where: { id: user.id },
-      data: { passwordHash: newHashedPassword },
+    await this.prismaService.$transaction([
+      this.prismaService.user.update({
+        where: { id: user.id },
+        data: { passwordHash: newHashedPassword },
+      }),
+      this.prismaService.refreshToken.deleteMany({
+        where: { userId: user.id },
+      }),
+    ]);
+  }
+
+  async logout(token?: string): Promise<void> {
+    if (!token) {
+      return;
+    }
+
+    await this.prismaService.refreshToken.deleteMany({
+      where: { tokenHash: this.hashRefreshToken(token) },
     });
   }
 
@@ -141,7 +161,7 @@ export class AuthService {
     let payload: jose.JWTPayload;
     try {
       ({ payload } = await jose.jwtVerify(token, secret));
-    } catch (error) {
+    } catch {
       throw new UnauthorizedException();
     }
 
@@ -149,22 +169,35 @@ export class AuthService {
       throw new UnauthorizedException();
     }
 
-    const user = await this.prismaService.user.findUnique({
-      where: { id: Number(payload.sub) },
-      include: { refreshTokens: true },
-    });
-    const storedRefreshToken = user?.refreshTokens.find(
-      (refreshToken) =>
-        refreshToken.tokenHash &&
-        refreshToken.expiresAt &&
-        refreshToken.expiresAt > new Date(),
+    const tokenHash = this.hashRefreshToken(token);
+    const storedRefreshToken = await this.prismaService.refreshToken.findUnique(
+      {
+        where: { tokenHash },
+      },
     );
 
     if (
-      !user ||
-      !storedRefreshToken?.tokenHash ||
-      !(await bcrypt.compare(token, storedRefreshToken.tokenHash))
+      !storedRefreshToken?.expiresAt ||
+      storedRefreshToken.expiresAt <= new Date() ||
+      storedRefreshToken.userId !== Number(payload.sub)
     ) {
+      throw new UnauthorizedException();
+    }
+
+    const user = await this.prismaService.user.findUnique({
+      where: { id: storedRefreshToken.userId },
+      select: { id: true },
+    });
+
+    if (!user) {
+      throw new UnauthorizedException();
+    }
+
+    const deleted = await this.prismaService.refreshToken.deleteMany({
+      where: { id: storedRefreshToken.id, tokenHash },
+    });
+
+    if (deleted.count !== 1) {
       throw new UnauthorizedException();
     }
 
@@ -179,14 +212,12 @@ export class AuthService {
     const refreshToken = await new jose.SignJWT({
       sub: user.id.toString(),
       type: "refresh",
+      jti: randomUUID(),
     })
       .setProtectedHeader({ alg: "HS256" })
       .setExpirationTime("7d")
       .sign(secret);
 
-    await this.prismaService.refreshToken.delete({
-      where: { id: storedRefreshToken.id },
-    });
     await this.storeRefreshToken(user.id, refreshToken);
 
     return {
@@ -197,8 +228,15 @@ export class AuthService {
     };
   }
 
-  private async storeRefreshToken(userId: number, token: string): Promise<void> {
-    const tokenHash = await bcrypt.hash(token, 10);
+  private hashRefreshToken(token: string): string {
+    return createHash("sha256").update(token).digest("hex");
+  }
+
+  private async storeRefreshToken(
+    userId: number,
+    token: string,
+  ): Promise<void> {
+    const tokenHash = this.hashRefreshToken(token);
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
     await this.prismaService.refreshToken.create({

@@ -51,11 +51,15 @@ export class AuthController {
     @Body(new ZodValidationPipe(passwordChangeSchema))
     dto: PasswordChangeDto,
     @User("id") userId: number,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
     await this.authService.changePassword(dto, userId);
+    this.cookieService.clearCookie(response, "access_token");
+    this.cookieService.clearCookie(response, "refresh_token");
   }
 
   @Post("refresh")
+  @Public()
   async refresh(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -75,7 +79,12 @@ export class AuthController {
 
   @Post("logout")
   @Public()
-  logout(@Res({ passthrough: true }) response: Response) {
+  async logout(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const refreshToken = this.cookieService.getCookie(request, "refresh_token");
+    await this.authService.logout(refreshToken);
     this.cookieService.clearCookie(response, "access_token");
     this.cookieService.clearCookie(response, "refresh_token");
   }

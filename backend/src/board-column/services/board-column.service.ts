@@ -29,21 +29,23 @@ export class BoardColumnService {
       const position = Math.min(dto.position ?? count, count);
       const offset = count + 1_000_000;
 
-      await transaction.boardColumn.updateMany({
-        where: { boardId, position: { gte: position } },
-        data: { position: { increment: offset } },
-      });
-      await transaction.boardColumn.updateMany({
-        where: { boardId, position: { gte: position + offset } },
-        data: { position: { increment: 1 } },
-      });
-      await transaction.boardColumn.updateMany({
-        where: { boardId, position: { gte: position + offset + 1 } },
-        data: { position: { decrement: offset } },
-      });
+      if (position < count) {
+        await transaction.boardColumn.updateMany({
+          where: { boardId, position: { gte: position } },
+          data: { position: { increment: offset } },
+        });
+        await transaction.boardColumn.updateMany({
+          where: { boardId, position: { gte: position + offset } },
+          data: { position: { decrement: offset - 1 } },
+        });
+      }
 
       return transaction.boardColumn.create({
-        data: { boardId, ...dto, position },
+        data: {
+          boardId,
+          name: dto.name,
+          position,
+        },
         select: columnSelect,
       });
     });
@@ -86,7 +88,7 @@ export class BoardColumnService {
       const count = await transaction.boardColumn.count({ where: { boardId } });
       const targetPosition = Math.min(position, count - 1);
       const offset = count + columnId + 1_000_000;
-      const temporaryPosition = offset;
+      const temporaryPosition = -column.id;
 
       await transaction.boardColumn.update({
         where: { id: columnId },

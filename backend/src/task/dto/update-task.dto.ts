@@ -5,6 +5,7 @@ export const updateTaskSchema = z
   .object({
     columnId: z.number().int().positive().optional(),
     sprintId: z.number().int().positive().nullable().optional(),
+    parentTaskId: z.number().int().positive().nullable().optional(),
     title: z.string().min(1).nullable().optional(),
     description: z.string().nullable().optional(),
     estimateMinutes: z.number().int().nonnegative().nullable().optional(),

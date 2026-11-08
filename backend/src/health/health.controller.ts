@@ -1,19 +1,21 @@
-import { Controller, Get } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { Controller, Get } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
+import { Public } from "../shared/decorators/public.decorator.js";
 
-import { HealthService } from './health.service.js';
+import { HealthService } from "./health.service.js";
 
-@ApiTags('health')
-@Controller('health')
+@ApiTags("health")
+@Public()
+@Controller("health")
 export class HealthController {
   constructor(private readonly healthService: HealthService) {}
 
-  @Get('ready')
+  @Get("ready")
   ready() {
     return this.healthService.ready();
   }
 
-  @Get('live')
+  @Get("live")
   live() {
     return this.healthService.live();
   }
