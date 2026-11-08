@@ -1,5 +1,19 @@
-# Trello+ 
+# Synchro 
 We're trying to recreate Trello as a local project. The main feature is reminders, which can be sent just like on the website or as notifications on Telegram. 
+
+## Quick start (development)
+
+Needs Node.js 22+ and, for the bot, Python 3.13+ with `pip install -r notifier/requirements.txt`.
+
+```
+npm run dev
+```
+
+The first run downloads dependencies and a local PostgreSQL (kept in `.dev/`, git-ignored), applies the
+migrations and starts everything: backend (`:3000`), frontend (`http://localhost:5173`) and the Telegram bot
+(only if `notifier/config/.env` exists; use `npm run dev:no-bot` to skip it). Ctrl+C stops it all.
+If a previous run was closed abruptly and the ports are still taken, run `npm run stop`.
+To start with an empty database, delete the `.dev/` folder.
 
 ## Documentation
 
@@ -25,7 +39,16 @@ notifier/
     └── telegram.py
 ```
 
-Run from `notifier/`: `python main.py`.
+Run from `notifier/`:
+
+```
+pip install -r requirements.txt        # add requirements-dev.txt for tests
+cp config/.env.example config/.env     # then fill in API_KEY and NOTIFIER_API_TOKEN
+python main.py
+```
+
+Docker: `docker build -t notifier notifier` and run it with `--env-file notifier/config/.env -p 8080:8080`.
+Tests: `python -m pytest` from `notifier/`.
 
 ### HTTP API for the website
 
@@ -46,7 +69,8 @@ The sprint report is not included yet.
 {"messenger": "telegram", "recipients": ["123456789", "987654321"], "sprint_id": "5"}
 ```
 
-Every recipient is tried. The response lists `sent` and `failed` (with the error) recipients;
+Every recipient is tried (up to 20 deliveries at once, Telegram rate limits are waited out and retried).
+The response lists `sent` and `failed` (with the error) recipients in request order;
 `502` means at least one failed, so the website can notify only those on-site.
 
 `POST /tasks/updated` (stub) works the same way for a changed task and sends
@@ -56,6 +80,7 @@ Every recipient is tried. The response lists `sent` and `failed` (with the error
 {"messenger": "telegram", "recipients": ["123456789", "987654321"], "task_id": "42"}
 ```
 
+`recipient`, `task_id` and `sprint_id` must be a string or an integer (`null`, lists and booleans give `400`).
 `recipient` is the user's Telegram chat ID.
 Responses: `200` sent, `400` bad request, `401` bad token, `502` delivery failed
 (the website should then fall back to an on-site notification).

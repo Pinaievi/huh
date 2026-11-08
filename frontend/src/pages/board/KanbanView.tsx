@@ -1,0 +1,363 @@
+import { useRef, useState } from "react";
+import {
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  PointerSensor,
+  pointerWithin,
+  closestCenter,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import type {
+  CollisionDetection,
+  DragEndEvent,
+  DragStartEvent,
+  KeyboardCoordinateGetter,
+} from "@dnd-kit/core";
+import type { Column, Task } from "../../api/tasks";
+import { AddColumn } from "../../components/AddColumn";
+import { ColumnHeader } from "../../components/ColumnHeader";
+import { useBoardContext } from "../../hooks/useBoard";
+import { sortedByPosition } from "../../lib/moveTask";
+
+const COLUMN_COLOR: Record<Column["kind"], string> = {
+  BACKLOG: "var(--color-backlog)",
+  IN_PROGRESS: "var(--color-accent)",
+  DONE: "var(--color-done)",
+  CUSTOM: "var(--color-accent-dim)",
+};
+
+const MAX_SEGMENTS = 12;
+
+const taskDragId = (task: Task) => `task-${task.id}`;
+const taskDropId = (task: Task) => `over-task-${task.id}`;
+const columnDropId = (column: Column) => `column-${column.id}`;
+
+const collide: CollisionDetection = (args) => {
+  const hits = pointerWithin(args);
+  const cards = hits.filter((hit) => String(hit.id).startsWith("over-task-"));
+  if (cards.length > 0) return cards;
+  return hits.length > 0 ? hits : closestCenter(args);
+};
+
+const ARROWS: Record<string, [number, number]> = {
+  ArrowRight: [1, 0],
+  ArrowLeft: [-1, 0],
+  ArrowDown: [0, 1],
+  ArrowUp: [0, -1],
+};
+
+const keyboardCoordinates: KeyboardCoordinateGetter = (
+  event,
+  { currentCoordinates, context: { droppableRects, droppableContainers, collisionRect } },
+) => {
+  const direction = ARROWS[event.code];
+  if (!direction || !collisionRect) return;
+  event.preventDefault();
+
+  const [dirX, dirY] = direction;
+  const centerX = collisionRect.left + collisionRect.width / 2;
+  const centerY = collisionRect.top + collisionRect.height / 2;
+  let best: { x: number; y: number; score: number } | null = null;
+
+  for (const container of droppableContainers.getEnabled()) {
+    const rect = droppableRects.get(container.id);
+    if (!rect) continue;
+    const dx = rect.left + rect.width / 2 - centerX;
+    const dy = rect.top + rect.height / 2 - centerY;
+    const ahead = dirX !== 0 ? dx * dirX : dy * dirY;
+    if (ahead <= 8) continue;
+    const score = dirX !== 0 ? Math.abs(dx) + 3 * Math.abs(dy) : Math.abs(dy) + 3 * Math.abs(dx);
+    if (!best || score < best.score) {
+      best = {
+        x: rect.left + rect.width / 2 - collisionRect.width / 2,
+        y: rect.top + rect.height / 2 - collisionRect.height / 2,
+        score,
+      };
+    }
+  }
+
+  return best ? { x: best.x, y: best.y } : currentCoordinates;
+};
+
+function Progress({ done, total }: { done: number; total: number }) {
+  const segments = Math.min(total, MAX_SEGMENTS);
+  const filled = total === 0 ? 0 : Math.round((done / total) * segments);
+
+  return (
+    <div className="progress">
+      <div className="progress-bar" aria-hidden="true">
+        {Array.from({ length: segments }, (_, index) => (
+          <span key={index} className={index < filled ? "filled" : undefined} />
+        ))}
+      </div>
+      <span className="mono">
+        {done} of {total} done
+      </span>
+    </div>
+  );
+}
+
+function initialOf(task: Task): string | null {
+  const user = task.assignees[0]?.user;
+  const name = user?.username ?? user?.email;
+  return name ? name.charAt(0).toUpperCase() : null;
+}
+
+interface CardProps {
+  task: Task;
+  canMove: boolean;
+  canDelete: boolean;
+  onDelete(task: Task): void;
+  onOpen(taskId: number): void;
+}
+
+function TaskCardBody({ task, canDelete, onDelete }: Omit<CardProps, "canMove" | "onOpen">) {
+  const initial = initialOf(task);
+
+  return (
+    <>
+      <button className="card-title" type="button">
+        {task.title ?? `Task ${task.id}`}
+      </button>
+      <div className="card-side">
+        {initial && <span className="avatar">{initial}</span>}
+        {canDelete && (
+          <button
+            className="delete-button"
+            type="button"
+            aria-label={`Delete task ${task.title ?? task.id}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onDelete(task);
+            }}
+          >
+            ✕
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+function TaskCard({ task, canMove, canDelete, onDelete, onOpen }: CardProps) {
+  const drag = useDraggable({ id: taskDragId(task), data: { task }, disabled: !canMove });
+  const drop = useDroppable({ id: taskDropId(task), data: { type: "task", task } });
+
+  const setRef = (node: HTMLElement | null) => {
+    drag.setNodeRef(node);
+    drop.setNodeRef(node);
+  };
+
+  const classes = ["card-task"];
+  if (canMove) classes.push("draggable");
+  if (drag.isDragging) classes.push("dragging");
+  if (drop.isOver && !drag.isDragging) classes.push("drop-target");
+
+  return (
+    <article
+      ref={setRef}
+      className={classes.join(" ")}
+      data-task-id={task.id}
+      onClick={() => onOpen(task.id)}
+      {...(canMove ? drag.listeners : {})}
+      {...(canMove ? drag.attributes : {})}
+    >
+      <TaskCardBody task={task} canDelete={canDelete} onDelete={onDelete} />
+    </article>
+  );
+}
+
+interface ColumnProps {
+  column: Column;
+  cards: Task[];
+  canMove: boolean;
+  canDelete: boolean;
+  onDelete(task: Task): void;
+  onOpen(taskId: number): void;
+  index: number;
+  total: number;
+  canManage: boolean;
+  onRename(name: string): Promise<boolean>;
+  onDeleteColumn(): void;
+  onMoveColumn(delta: -1 | 1): void;
+}
+
+function KanbanColumn({
+  column,
+  cards,
+  canMove,
+  canDelete,
+  onDelete,
+  onOpen,
+  index,
+  total,
+  canManage,
+  onRename,
+  onDeleteColumn,
+  onMoveColumn,
+}: ColumnProps) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: columnDropId(column),
+    data: { type: "column", column },
+  });
+
+  return (
+    <section
+      ref={setNodeRef}
+      className={isOver ? "column drop-target" : "column"}
+      style={{ borderTopColor: COLUMN_COLOR[column.kind] }}
+      aria-label={column.name ?? `Column ${column.id}`}
+      data-column-id={column.id}
+    >
+      <ColumnHeader
+        column={column}
+        count={cards.length}
+        index={index}
+        total={total}
+        canManage={canManage}
+        onRename={onRename}
+        onDelete={onDeleteColumn}
+        onMove={onMoveColumn}
+      />
+      {cards.map((task) => (
+        <TaskCard
+          key={task.id}
+          task={task}
+          canMove={canMove}
+          canDelete={canDelete}
+          onDelete={onDelete}
+          onOpen={onOpen}
+        />
+      ))}
+      {cards.length === 0 && <p className="muted small">No tasks</p>}
+    </section>
+  );
+}
+
+export function KanbanView() {
+  const {
+    board,
+    columns,
+    tasks,
+    allTasks,
+    isOwner,
+    canMove,
+    remove,
+    move,
+    openTask,
+    canManageColumns,
+    addColumn,
+    renameColumn,
+    deleteColumn,
+    moveColumn,
+  } = useBoardContext();
+  const [active, setActive] = useState<Task | null>(null);
+  const justDragged = useRef(false);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: keyboardCoordinates }),
+  );
+
+  const doneIds = new Set(columns.filter((c) => c.kind === "DONE").map((c) => c.id));
+  const done = allTasks.filter((task) => doneIds.has(task.columnId)).length;
+
+  const onDragStart = (event: DragStartEvent) => {
+    setActive((event.active.data.current?.task as Task | undefined) ?? null);
+  };
+
+  const onDragEnd = (event: DragEndEvent) => {
+    setActive(null);
+    justDragged.current = true;
+    setTimeout(() => {
+      justDragged.current = false;
+    }, 0);
+    const dragged = event.active.data.current?.task as Task | undefined;
+    const over = event.over?.data.current as
+      | { type: "task"; task: Task }
+      | { type: "column"; column: Column }
+      | undefined;
+    if (!dragged || !over) return;
+
+    if (over.type === "task") {
+      if (over.task.id === dragged.id) return;
+      const column = sortedByPosition(allTasks, over.task.columnId).filter(
+        (task) => task.id !== dragged.id,
+      );
+      const index = column.findIndex((task) => task.id === over.task.id);
+      const draggedRect = event.active.rect.current.translated;
+      const overRect = event.over?.rect;
+      const below =
+        !!draggedRect &&
+        !!overRect &&
+        draggedRect.top + draggedRect.height / 2 > overRect.top + overRect.height / 2;
+      void move(dragged.id, over.task.columnId, index + (below ? 1 : 0));
+    } else {
+      const count = allTasks.filter((task) => task.columnId === over.column.id).length;
+      void move(dragged.id, over.column.id, count);
+    }
+  };
+
+  return (
+    <>
+      <div className="board-title">
+        <div>
+          <div className="eyebrow">Team board</div>
+          <h1>{board.name ?? `Board ${board.id}`}</h1>
+        </div>
+        <div className="board-title-side">
+          {canManageColumns && <AddColumn onAdd={addColumn} />}
+          <Progress done={done} total={allTasks.length} />
+        </div>
+      </div>
+
+      <DndContext
+        sensors={sensors}
+        collisionDetection={collide}
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+        onDragCancel={() => setActive(null)}
+      >
+        <div className="columns">
+          {columns.map((column, index) => (
+            <KanbanColumn
+              key={column.id}
+              column={column}
+              index={index}
+              total={columns.length}
+              canManage={canManageColumns}
+              onRename={(name) => renameColumn(column, name)}
+              onDeleteColumn={() => void deleteColumn(column)}
+              onMoveColumn={(delta) => void moveColumn(column, delta)}
+              cards={sortedByPosition(tasks, column.id)}
+              canMove={canMove}
+              canDelete={isOwner}
+              onDelete={(task) => void remove(task)}
+              onOpen={(taskId) => {
+                if (!justDragged.current) openTask(taskId);
+              }}
+            />
+          ))}
+        </div>
+        <DragOverlay>
+          {active ? (
+            <article className="card-task overlay-card">
+              <TaskCardBody task={active} canDelete={false} onDelete={() => {}} />
+            </article>
+          ) : null}
+        </DragOverlay>
+      </DndContext>
+
+      {(!isOwner || !canMove) && (
+        <p className="muted small">
+          {!isOwner && "Only the board owner can delete tasks. "}
+          {!canMove && "Only the board owner can move tasks."}
+        </p>
+      )}
+    </>
+  );
+}

@@ -1,6 +1,8 @@
+import asyncio
 import hmac
 import logging
 from collections.abc import Awaitable, Callable
+from typing import Any
 
 from aiohttp import web
 
@@ -16,6 +18,8 @@ logger = logging.getLogger(__name__)
 
 SendFn = Callable[[Messenger, str, str], Awaitable[None]]
 
+MAX_CONCURRENT_SENDS = 20
+
 
 def _error(status: int, message: str) -> web.Response:
     return web.json_response({"status": "error", "error": message}, status=status)
@@ -23,7 +27,23 @@ def _error(status: int, message: str) -> web.Response:
 
 def _is_authorized(request: web.Request) -> bool:
     scheme, _, token = request.headers.get("Authorization", "").partition(" ")
-    return scheme == "Bearer" and hmac.compare_digest(token, NOTIFIER_API_TOKEN)
+    if scheme != "Bearer":
+        return False
+    return hmac.compare_digest(
+        token.encode("utf-8", "surrogateescape"),
+        NOTIFIER_API_TOKEN.encode("utf-8"),
+    )
+
+
+def _as_id(value: Any) -> str:
+    """Accept only a string or an integer as an identifier; anything else is a bad request.
+
+    Without this, null would become the string "None" and a list or object would be
+    sent to Telegram as its repr.
+    """
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        raise TypeError("identifier must be a string or an integer")
+    return str(value).strip()
 
 
 async def post_notification(request: web.Request) -> web.Response:
@@ -37,8 +57,8 @@ async def post_notification(request: web.Request) -> web.Response:
     try:
         body = await request.json()
         messenger = Messenger(body["messenger"])
-        recipient = str(body["recipient"]).strip()
-        task_id = str(body["task_id"]).strip()
+        recipient = _as_id(body["recipient"])
+        task_id = _as_id(body["task_id"])
     except (ValueError, KeyError, TypeError):
         return _error(400, "expected JSON with messenger (telegram), recipient, task_id")
 
@@ -57,9 +77,10 @@ async def post_notification(request: web.Request) -> web.Response:
 async def _notify_recipients(request: web.Request, id_field: str, send: SendFn) -> web.Response:
     """Send one notification to every recipient in the body's `recipients` list.
 
-    Every recipient is tried even if an earlier one fails. Response lists who got the
-    message and who did not; 502 means at least one failed, so the website can fall back
-    to an on-site notification for the `failed` recipients only.
+    Every recipient is tried even if an earlier one fails, with at most
+    MAX_CONCURRENT_SENDS deliveries in flight. Response lists who got the
+    message and who did not, in request order; 502 means at least one failed, so the
+    website can fall back to an on-site notification for the `failed` recipients only.
     """
     if not _is_authorized(request):
         return _error(401, "invalid or missing token")
@@ -68,25 +89,33 @@ async def _notify_recipients(request: web.Request, id_field: str, send: SendFn) 
         body = await request.json()
         messenger = Messenger(body["messenger"])
         raw_recipients = body["recipients"]
-        entity_id = str(body[id_field]).strip()
+        entity_id = _as_id(body[id_field])
         if not isinstance(raw_recipients, list):
             raise TypeError("recipients must be a list")
-        recipients = list(dict.fromkeys(str(r).strip() for r in raw_recipients))
+        recipients = list(dict.fromkeys(_as_id(r) for r in raw_recipients))
     except (ValueError, KeyError, TypeError):
         return _error(400, f"expected JSON with messenger (telegram), recipients (list), {id_field}")
 
     if not entity_id or not recipients or "" in recipients:
         return _error(400, f"{id_field} and recipients must not be empty")
 
-    sent: list[str] = []
-    failed: list[dict[str, str]] = []
-    for recipient in recipients:
-        try:
-            await send(messenger, recipient, entity_id)
-            sent.append(recipient)
-        except MessengerError as exc:
-            logger.warning("Notification to %s %s failed: %s", messenger, recipient, exc)
-            failed.append({"recipient": recipient, "error": str(exc)})
+    semaphore = asyncio.Semaphore(MAX_CONCURRENT_SENDS)
+
+    async def deliver(recipient: str) -> str | None:
+        async with semaphore:
+            try:
+                await send(messenger, recipient, entity_id)
+            except MessengerError as exc:
+                logger.warning("Notification to %s %s failed: %s", messenger, recipient, exc)
+                return str(exc)
+        return None
+
+    errors = await asyncio.gather(*(deliver(r) for r in recipients))
+
+    sent = [r for r, error in zip(recipients, errors) if error is None]
+    failed = [
+        {"recipient": r, "error": error} for r, error in zip(recipients, errors) if error is not None
+    ]
 
     status = "sent" if not failed else "partial" if sent else "failed"
     return web.json_response(

@@ -1,0 +1,20 @@
+:root {
+  --color-bg: #000000;
+  --color-text: #e6fbff;
+  --color-text-strong: #ffffff;
+  --color-muted: #8fc9e6;
+  --color-accent: #08f0ff;
+  --color-accent-dim: #0090cc;
+  --color-error: #ff6b81;
+  --color-card: rgba(0, 52, 125, 0.3);
+  --color-border: rgba(8, 240, 255, 0.4);
+  --color-divider: rgba(8, 240, 255, 0.25);
+
+  --color-line: #00347d;
+  --color-column: rgba(0, 52, 125, 0.18);
+  --color-backlog: #414185;
+  --color-done: #004fdf;
+
+  --font-sans: "Space Grotesk", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}

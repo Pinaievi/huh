@@ -1,12 +1,17 @@
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramForbiddenError
+from aiogram.exceptions import (
+    TelegramAPIError,
+    TelegramBadRequest,
+    TelegramForbiddenError,
+    TelegramRetryAfter,
+)
 
 import messengers
 from messengers import Messenger, MessengerError, send_message, setup_messengers
 from messengers.base import MessageSender
-from messengers.telegram import TelegramSender
+from messengers.telegram import MAX_RETRIES, MAX_RETRY_WAIT_SECONDS, TelegramSender
 
 
 def make_bot(**kwargs) -> MagicMock:
@@ -54,6 +59,50 @@ class TestTelegramSender:
 
         with pytest.raises(RuntimeError):
             await sender.send("123", "hello")
+
+    async def test_retries_after_rate_limit(self, monkeypatch):
+        sleep = AsyncMock()
+        monkeypatch.setattr("messengers.telegram.asyncio.sleep", sleep)
+        limited = TelegramRetryAfter(method=MagicMock(), message="Flood", retry_after=3)
+        bot = make_bot(side_effect=[limited, limited, None])
+
+        await TelegramSender(bot).send("123", "hello")
+
+        assert bot.send_message.await_count == 3
+        assert [call.args for call in sleep.await_args_list] == [(3,), (3,)]
+
+    async def test_gives_up_after_max_retries(self, monkeypatch):
+        monkeypatch.setattr("messengers.telegram.asyncio.sleep", AsyncMock())
+        limited = TelegramRetryAfter(method=MagicMock(), message="Flood", retry_after=1)
+        bot = make_bot(side_effect=limited)
+
+        with pytest.raises(MessengerError, match="^Telegram: "):
+            await TelegramSender(bot).send("123", "hello")
+
+        assert bot.send_message.await_count == MAX_RETRIES + 1
+
+    async def test_does_not_wait_longer_than_the_cap(self, monkeypatch):
+        sleep = AsyncMock()
+        monkeypatch.setattr("messengers.telegram.asyncio.sleep", sleep)
+        limited = TelegramRetryAfter(
+            method=MagicMock(), message="Flood", retry_after=MAX_RETRY_WAIT_SECONDS + 1
+        )
+        bot = make_bot(side_effect=limited)
+
+        with pytest.raises(MessengerError):
+            await TelegramSender(bot).send("123", "hello")
+
+        sleep.assert_not_awaited()
+        bot.send_message.assert_awaited_once()
+
+    async def test_rate_limit_then_hard_error_is_wrapped(self, monkeypatch):
+        monkeypatch.setattr("messengers.telegram.asyncio.sleep", AsyncMock())
+        limited = TelegramRetryAfter(method=MagicMock(), message="Flood", retry_after=1)
+        blocked = TelegramForbiddenError(method=MagicMock(), message="blocked")
+        bot = make_bot(side_effect=[limited, blocked])
+
+        with pytest.raises(MessengerError):
+            await TelegramSender(bot).send("123", "hello")
 
     def test_declares_its_messenger(self):
         assert TelegramSender.messenger is Messenger.TELEGRAM

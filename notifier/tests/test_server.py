@@ -1,3 +1,4 @@
+import asyncio
 from unittest.mock import AsyncMock
 
 import pytest
@@ -64,11 +65,6 @@ async def test_auth_is_checked_before_body_is_parsed(client, path, body):
     assert response.status == 401
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="known bug: hmac.compare_digest raises TypeError on a non-ASCII token -> 500 instead of 401. "
-    "Fix: compare token.encode() with NOTIFIER_API_TOKEN.encode() in server._is_authorized.",
-)
 async def test_non_ascii_token_is_rejected_not_a_server_error(client):
     response = await client.post(
         "/notifications",
@@ -129,6 +125,12 @@ async def test_notification_strips_whitespace(client, senders, auth_headers):
         [],
         "text",
         42,
+        {"messenger": "telegram", "recipient": None, "task_id": "42"},
+        {"messenger": "telegram", "recipient": "1", "task_id": None},
+        {"messenger": "telegram", "recipient": ["1"], "task_id": "42"},
+        {"messenger": "telegram", "recipient": {"id": 1}, "task_id": "42"},
+        {"messenger": "telegram", "recipient": True, "task_id": "42"},
+        {"messenger": "telegram", "recipient": 1.5, "task_id": "42"},
     ],
 )
 async def test_notification_bad_request(client, senders, auth_headers, body):
@@ -287,11 +289,16 @@ async def test_multi_deduplicates_and_normalizes_recipients(
         {"recipients": "123"},
         {"recipients": None},
         {"recipients": {"a": 1}},
+        {"recipients": [None]},
+        {"recipients": ["1", ["2"]]},
+        {"recipients": [True]},
+        {"ID": None},
         {"messenger": "viber"},
         {"messenger": None},
     ],
 )
 async def test_multi_bad_request(client, senders, auth_headers, path, id_field, sender, extra):
+    extra = {id_field if key == "ID" else key: value for key, value in extra.items()}
     body = {"messenger": "telegram", "recipients": ["1"], id_field: "9", **extra}
 
     response = await client.post(path, json=body, headers=auth_headers)
@@ -352,3 +359,67 @@ def test_create_app_registers_routes():
         ("POST", "/sprints/completed"),
         ("POST", "/tasks/updated"),
     }
+
+
+@pytest.mark.parametrize(("path", "id_field", "sender"), MULTI)
+async def test_multi_sends_concurrently_and_keeps_request_order(
+    client, senders, auth_headers, path, id_field, sender
+):
+    in_flight = 0
+    peak = 0
+
+    async def slow_send(messenger, recipient, entity_id):
+        nonlocal in_flight, peak
+        in_flight += 1
+        peak = max(peak, in_flight)
+        await asyncio.sleep(0.05 if recipient != "3" else 0.01)
+        in_flight -= 1
+        if recipient == "2":
+            raise MessengerError("blocked")
+
+    senders[sender].side_effect = slow_send
+
+    response = await client.post(
+        path,
+        json={"messenger": "telegram", "recipients": ["1", "2", "3", "4"], id_field: "9"},
+        headers=auth_headers,
+    )
+
+    assert peak == 4
+    assert await response.json() == {
+        "status": "partial",
+        "sent": ["1", "3", "4"],
+        "failed": [{"recipient": "2", "error": "blocked"}],
+    }
+
+
+@pytest.mark.parametrize(("path", "id_field", "sender"), MULTI)
+async def test_multi_limits_concurrency(
+    client, senders, auth_headers, monkeypatch, path, id_field, sender
+):
+    monkeypatch.setattr(server, "MAX_CONCURRENT_SENDS", 3)
+    in_flight = 0
+    peak = 0
+
+    async def slow_send(messenger, recipient, entity_id):
+        nonlocal in_flight, peak
+        in_flight += 1
+        peak = max(peak, in_flight)
+        await asyncio.sleep(0.02)
+        in_flight -= 1
+
+    senders[sender].side_effect = slow_send
+
+    response = await client.post(
+        path,
+        json={
+            "messenger": "telegram",
+            "recipients": [str(n) for n in range(1, 11)],
+            id_field: "9",
+        },
+        headers=auth_headers,
+    )
+
+    assert response.status == 200
+    assert peak == 3
+    assert len((await response.json())["sent"]) == 10

@@ -1,0 +1,28 @@
+import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { useAuth } from "../auth/AuthContext";
+
+interface AppHeaderProps {
+  children?: ReactNode;
+}
+
+export function AppHeader({ children }: AppHeaderProps) {
+  const { user, logout } = useAuth();
+
+  return (
+    <header className="app-header">
+      <Link to="/" className="brand">
+        <span className="brand-mark">S</span>
+        <span className="brand-name">Synchro</span>
+      </Link>
+      {children}
+      <div className="header-spacer" />
+      <div className="header-user">
+        <span className="header-user-name">{user?.username ?? user?.email}</span>
+        <button className="link-button" type="button" onClick={() => void logout()}>
+          Sign out
+        </button>
+      </div>
+    </header>
+  );
+}
