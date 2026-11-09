@@ -1,9 +1,11 @@
 import { Icon } from "../../components/Icon";
 import { useBoardContext } from "../../hooks/useBoard";
+import { columnTone, toneStyle } from "../../lib/tone";
 
 export function ListView() {
   const { board, columns, tasks, isOwner, remove, openTask } = useBoardContext();
   const columnName = new Map(columns.map((column) => [column.id, column.name ?? `Column ${column.id}`]));
+  const columnById = new Map(columns.map((column) => [column.id, column]));
   const ordered = [...tasks].sort(
     (a, b) =>
       columns.findIndex((c) => c.id === a.columnId) - columns.findIndex((c) => c.id === b.columnId) ||
@@ -42,7 +44,9 @@ export function ListView() {
                     </button>
                   </td>
                   <td>
-                    <span className="status">{columnName.get(task.columnId)}</span>
+                    <span className="status" style={toneStyle(columnTone(columnById.get(task.columnId) ?? { id: 0, kind: "CUSTOM" }))}>
+                      {columnName.get(task.columnId)}
+                    </span>
                   </td>
                   <td className="muted">{assignee ? (assignee.username ?? assignee.email) : "—"}</td>
                   {isOwner && (

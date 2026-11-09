@@ -78,8 +78,8 @@
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: #2f2f33;
-  color: var(--text-2);
+  background: var(--tone, var(--chip));
+  color: #0b0d14;
   font-size: 12px;
   font-weight: 500;
   line-height: 1;
@@ -261,7 +261,7 @@
 .progress-bar span {
   width: 10px;
   height: 10px;
-  background: #2f2f33;
+  background: var(--chip);
 }
 
 .progress-bar span.filled {
@@ -270,7 +270,7 @@
 
 .sprint-progress {
   height: 10px;
-  background: #2f2f33;
+  background: var(--chip);
   -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 10px, transparent 10px 13px);
   mask-image: repeating-linear-gradient(90deg, #000 0 10px, transparent 10px 13px);
 }
@@ -533,8 +533,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--tone, transparent) 3%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--tone, transparent) 22%, var(--line));
   border-radius: var(--radius-xl);
   transition:
     background-color 150ms var(--ease),
@@ -542,8 +542,17 @@
     opacity 150ms var(--ease);
 }
 
+.column-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--tone, var(--text-3));
+}
+
 .column.drop-target {
-  background: #1d1d20;
+  background: #151a26;
   border-color: rgba(8, 240, 255, 0.4);
 }
 
@@ -640,7 +649,7 @@
 }
 
 .delete-button:hover {
-  background: #2f2f33;
+  background: var(--chip);
   color: var(--text);
 }
 
@@ -667,7 +676,7 @@
 
 .card-task:hover {
   background: var(--raised-hover);
-  border-color: var(--line-strong);
+  border-color: color-mix(in srgb, var(--tone, white) 45%, transparent);
 }
 
 .card-task.draggable {
@@ -685,6 +694,7 @@
 }
 
 .overlay-card {
+  transform: rotate(2deg);
   cursor: grabbing;
   border-color: var(--line-strong);
   box-shadow: var(--shadow-float);
@@ -903,7 +913,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--dot, var(--text-3));
+  background: var(--tone, var(--text-3));
 }
 
 .task-dialog-head .icon-button {
@@ -1061,7 +1071,9 @@
 }
 
 .status {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   padding: 2px 8px;
   border-radius: var(--radius-sm);
   background: var(--raised);
@@ -1177,8 +1189,8 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: #2f2f33;
-  color: var(--text-2);
+  background: var(--tone, var(--chip));
+  color: #0b0d14;
   font-size: 13px;
   font-weight: 500;
   display: flex;
@@ -1589,7 +1601,7 @@
 
 .chart-bar.planned,
 .chart-legend i.planned {
-  background: #4a4a50;
+  background: var(--bar);
 }
 
 .chart-bar.actual,
@@ -1624,4 +1636,35 @@
   .sprint-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone, var(--text-3));
+}
+
+.pitch-accent {
+  color: var(--accent);
+}
+
+.preview-column {
+  background: color-mix(in srgb, var(--tone, transparent) 3%, var(--surface));
+  border-color: color-mix(in srgb, var(--tone, transparent) 22%, var(--line));
+}
+
+.preview-column-name {
+  display: inline-flex;
+  align-items: center;
+}
+
+.board-title h1,
+.page-title,
+.auth-title,
+.auth-pitch,
+.sprint-name-row h2,
+.task-dialog-main h2 {
+  font-weight: 600;
 }

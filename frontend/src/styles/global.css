@@ -99,7 +99,7 @@ input::placeholder {
 }
 
 .field input:hover {
-  border-color: rgba(237, 237, 237, 0.24);
+  border-color: rgba(238, 240, 245, 0.24);
 }
 
 .field input:focus-visible {

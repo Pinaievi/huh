@@ -1,18 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, FormEvent } from "react";
+import type { FormEvent } from "react";
 import type { Member } from "../api/boards";
 import type { Sprint } from "../api/sprints";
 import type { Column, Task, TaskChanges } from "../api/tasks";
 import { errorText } from "../hooks/useBoard";
+import { columnTone, toneStyle, userTone } from "../lib/tone";
 import { Icon } from "./Icon";
 import { formatEstimate, hoursInputToMinutes, minutesToHoursInput } from "../lib/estimate";
-
-const STATUS_COLOR: Record<Column["kind"], string> = {
-  BACKLOG: "var(--text-3)",
-  IN_PROGRESS: "var(--accent)",
-  DONE: "var(--positive)",
-  CUSTOM: "var(--text-2)",
-};
 
 interface TaskDialogProps {
   task: Task;
@@ -152,7 +146,7 @@ export function TaskDialog({
         <div className="task-dialog-head">
           <span className="mono">#{task.id}</span>
           {column && (
-            <span className="status-badge" style={{ "--dot": STATUS_COLOR[column.kind] } as CSSProperties}>
+            <span className="status-badge" style={toneStyle(columnTone(column))}>
               {column.name ?? `Column ${column.id}`}
             </span>
           )}
@@ -227,7 +221,9 @@ export function TaskDialog({
               ) : (
                 task.assignees.map((assignment) => (
                   <div key={assignment.id} className="side-value assignee">
-                    <span className="avatar">{nameOf(assignment.user).charAt(0).toUpperCase()}</span>
+                    <span className="avatar" style={toneStyle(userTone(assignment.user.id))}>
+                      {nameOf(assignment.user).charAt(0).toUpperCase()}
+                    </span>
                     {nameOf(assignment.user)}
                   </div>
                 ))

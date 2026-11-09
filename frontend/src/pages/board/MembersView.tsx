@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import type { Member } from "../../api/boards";
 import { Icon } from "../../components/Icon";
 import { useBoardContext } from "../../hooks/useBoard";
+import { toneStyle, userTone } from "../../lib/tone";
 
 const nameOf = (user: { username: string | null; email: string }) => user.username ?? user.email;
 
@@ -110,7 +111,9 @@ export function MembersView() {
 
               return (
                 <div key={member.id} className="member-row" data-member-id={member.id}>
-                  <span className="member-avatar">{name.charAt(0).toUpperCase()}</span>
+                  <span className="member-avatar" style={toneStyle(userTone(member.userId))}>
+                    {name.charAt(0).toUpperCase()}
+                  </span>
                   <div className="member-info">
                     <div className="member-name">
                       {name}

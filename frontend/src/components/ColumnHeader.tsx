@@ -88,6 +88,7 @@ export function ColumnHeader({
           <Icon name="grip" />
         </button>
       )}
+      <span className="column-dot" aria-hidden="true" />
       {renaming ? (
         <form className="column-rename" onSubmit={submitRename}>
           <input

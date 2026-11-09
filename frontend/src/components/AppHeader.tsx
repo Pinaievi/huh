@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
+import { toneStyle, userTone } from "../lib/tone";
 
 interface AppHeaderProps {
   children?: ReactNode;
@@ -18,7 +19,7 @@ export function AppHeader({ children }: AppHeaderProps) {
       {children}
       <div className="header-spacer" />
       <div className="header-user">
-        <span className="avatar" aria-hidden="true">
+        <span className="avatar" aria-hidden="true" style={toneStyle(userTone(user?.id ?? 0))}>
           {(user?.username ?? user?.email ?? "?").charAt(0).toUpperCase()}
         </span>
         <span className="header-user-name">{user?.username ?? user?.email}</span>

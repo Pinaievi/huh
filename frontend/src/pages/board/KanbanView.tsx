@@ -23,6 +23,7 @@ import { ColumnHeader } from "../../components/ColumnHeader";
 import { Icon } from "../../components/Icon";
 import { useBoardContext } from "../../hooks/useBoard";
 import { sortedByPosition } from "../../lib/moveTask";
+import { columnTone, toneStyle, userTone } from "../../lib/tone";
 
 const MAX_SEGMENTS = 12;
 
@@ -105,10 +106,10 @@ function Progress({ done, total }: { done: number; total: number }) {
   );
 }
 
-function initialOf(task: Task): string | null {
+function assigneeOf(task: Task): { letter: string; id: number } | null {
   const user = task.assignees[0]?.user;
   const name = user?.username ?? user?.email;
-  return name ? name.charAt(0).toUpperCase() : null;
+  return user && name ? { letter: name.charAt(0).toUpperCase(), id: user.id } : null;
 }
 
 interface CardProps {
@@ -120,7 +121,7 @@ interface CardProps {
 }
 
 function TaskCardBody({ task, canDelete, onDelete }: Omit<CardProps, "canMove" | "onOpen">) {
-  const initial = initialOf(task);
+  const assignee = assigneeOf(task);
 
   return (
     <>
@@ -128,7 +129,11 @@ function TaskCardBody({ task, canDelete, onDelete }: Omit<CardProps, "canMove" |
         {task.title ?? `Task ${task.id}`}
       </button>
       <div className="card-side">
-        {initial && <span className="avatar">{initial}</span>}
+        {assignee && (
+          <span className="avatar" style={toneStyle(userTone(assignee.id))}>
+            {assignee.letter}
+          </span>
+        )}
         {canDelete && (
           <button
             className="delete-button"
@@ -231,6 +236,7 @@ function KanbanColumn({
     <section
       ref={setRef}
       className={classes.join(" ")}
+      style={toneStyle(columnTone(column))}
       aria-label={column.name ?? `Column ${column.id}`}
       data-column-id={column.id}
     >
@@ -259,7 +265,7 @@ function KanbanColumn({
           onOpen={onOpen}
         />
       ))}
-      {cards.length === 0 && <p className="muted small">No tasks</p>}
+      {cards.length === 0 && <p className="muted small">Nothing here yet</p>}
     </section>
   );
 }
@@ -390,8 +396,9 @@ export function KanbanView() {
         </div>
         <DragOverlay>
           {activeColumn ? (
-            <div className="column column-ghost">
+            <div className="column column-ghost" style={toneStyle(columnTone(activeColumn))}>
               <div className="column-head">
+                <span className="column-dot" aria-hidden="true" />
                 <h2>{activeColumn.name ?? `Column ${activeColumn.id}`}</h2>
               </div>
             </div>
