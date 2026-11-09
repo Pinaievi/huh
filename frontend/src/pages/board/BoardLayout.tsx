@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet, useParams, useSearchParams } from "react-router-dom";
 import { AppHeader } from "../../components/AppHeader";
+import { Icon } from "../../components/Icon";
 import { NewTaskDialog } from "../../components/NewTaskDialog";
 import { TaskDialog } from "../../components/TaskDialog";
 import { useBoard } from "../../hooks/useBoard";
@@ -113,19 +114,18 @@ export function BoardLayout() {
           <NavLink to={`/boards/${boardId}/members`}>Members</NavLink>
         </nav>
         <div className="header-spacer" />
-        <input
-          className="search"
-          type="search"
-          aria-label="Search tasks"
-          placeholder="Search tasks"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
+        <label className="search">
+          <Icon name="search" />
+          <input
+            type="search"
+            aria-label="Search tasks"
+            placeholder="Search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
         <button className="icon-button" type="button" aria-label="Notifications" disabled title="Coming soon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square" aria-hidden="true">
-            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8" />
-            <path d="M10 20a2 2 0 0 0 4 0" />
-          </svg>
+          <Icon name="bell" size={18} />
         </button>
         <button
           className="button button-header"
@@ -133,13 +133,15 @@ export function BoardLayout() {
           disabled={!board || columns.length === 0}
           onClick={() => setDialogOpen(true)}
         >
-          + New task
+          <Icon name="plus" />
+          New task
         </button>
       </AppHeader>
 
       <main className="board-main">
         <Link to="/" className="back-link">
-          ← All boards
+          <Icon name="arrow-left" />
+          All boards
         </Link>
 
         {loading && <p className="muted">Loading…</p>}

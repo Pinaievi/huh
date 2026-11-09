@@ -20,15 +20,9 @@ import type {
 import type { Column, Task } from "../../api/tasks";
 import { AddColumn } from "../../components/AddColumn";
 import { ColumnHeader } from "../../components/ColumnHeader";
+import { Icon } from "../../components/Icon";
 import { useBoardContext } from "../../hooks/useBoard";
 import { sortedByPosition } from "../../lib/moveTask";
-
-const COLUMN_COLOR: Record<Column["kind"], string> = {
-  BACKLOG: "var(--color-backlog)",
-  IN_PROGRESS: "var(--color-accent)",
-  DONE: "var(--color-done)",
-  CUSTOM: "var(--color-accent-dim)",
-};
 
 const MAX_SEGMENTS = 12;
 
@@ -145,7 +139,7 @@ function TaskCardBody({ task, canDelete, onDelete }: Omit<CardProps, "canMove" |
               onDelete(task);
             }}
           >
-            ✕
+            <Icon name="x" />
           </button>
         )}
       </div>
@@ -237,7 +231,6 @@ function KanbanColumn({
     <section
       ref={setRef}
       className={classes.join(" ")}
-      style={{ borderTopColor: COLUMN_COLOR[column.kind] }}
       aria-label={column.name ?? `Column ${column.id}`}
       data-column-id={column.id}
     >
@@ -356,7 +349,6 @@ export function KanbanView() {
     <>
       <div className="board-title">
         <div>
-          <div className="eyebrow">Team board</div>
           <h1>{board.name ?? `Board ${board.id}`}</h1>
         </div>
         <div className="board-title-side">

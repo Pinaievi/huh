@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { CSSProperties, FormEvent } from "react";
 import type { Member } from "../api/boards";
 import type { Sprint } from "../api/sprints";
 import type { Column, Task, TaskChanges } from "../api/tasks";
 import { errorText } from "../hooks/useBoard";
+import { Icon } from "./Icon";
 import { formatEstimate, hoursInputToMinutes, minutesToHoursInput } from "../lib/estimate";
 
 const STATUS_COLOR: Record<Column["kind"], string> = {
-  BACKLOG: "var(--color-backlog)",
-  IN_PROGRESS: "var(--color-accent)",
-  DONE: "var(--color-done)",
-  CUSTOM: "var(--color-accent-dim)",
+  BACKLOG: "var(--text-3)",
+  IN_PROGRESS: "var(--accent)",
+  DONE: "var(--positive)",
+  CUSTOM: "var(--text-2)",
 };
 
 interface TaskDialogProps {
@@ -151,15 +152,13 @@ export function TaskDialog({
         <div className="task-dialog-head">
           <span className="mono">#{task.id}</span>
           {column && (
-            <span className="status-badge" style={{ background: STATUS_COLOR[column.kind] }}>
+            <span className="status-badge" style={{ "--dot": STATUS_COLOR[column.kind] } as CSSProperties}>
               {column.name ?? `Column ${column.id}`}
             </span>
           )}
           <div className="header-spacer" />
           <button className="icon-button" type="button" aria-label="Close" onClick={onClose}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true">
-              <path d="M5 5l14 14M19 5L5 19" />
-            </svg>
+            <Icon name="x" size={18} />
           </button>
         </div>
 
@@ -197,7 +196,7 @@ export function TaskDialog({
 
             <section>
               <div className="section-label">Comments</div>
-              <p className="muted small">Comments are not available yet.</p>
+              <p className="muted small">Not available yet</p>
             </section>
 
             {error && (
@@ -272,7 +271,7 @@ export function TaskDialog({
 
             <div>
               <div className="side-label">Commits</div>
-              <div className="side-value muted small">Not available yet.</div>
+              <div className="side-value muted small">Not available yet</div>
             </div>
 
             <div className="task-dialog-actions">

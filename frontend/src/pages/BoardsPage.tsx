@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { createBoard, listBoards } from "../api/boards";
 import type { Board } from "../api/boards";
 import { AppHeader } from "../components/AppHeader";
+import { Icon } from "../components/Icon";
 import { errorText } from "../hooks/useBoard";
 
 export function BoardsPage() {
@@ -46,7 +47,6 @@ export function BoardsPage() {
       <main className="board-main">
         <div className="board-title">
           <div>
-            <div className="eyebrow">Workspace</div>
             <h1>Your boards</h1>
           </div>
         </div>
@@ -76,7 +76,10 @@ export function BoardsPage() {
           <ul className="board-list">
             {boards?.map((board) => (
               <li key={board.id}>
-                <Link to={`/boards/${board.id}`}>{board.name ?? `Board ${board.id}`}</Link>
+                <Link to={`/boards/${board.id}`}>
+                  <span>{board.name ?? `Board ${board.id}`}</span>
+                  <Icon name="arrow-right" />
+                </Link>
               </li>
             ))}
           </ul>

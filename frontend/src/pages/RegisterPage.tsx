@@ -62,7 +62,7 @@ export function RegisterPage() {
   return (
     <AuthCard
       title="Create account"
-      subtitle="Join your team on Synchro."
+      subtitle="Start with your own board"
       error={error}
       submitLabel="Create account"
       submitting={submitting}

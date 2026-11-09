@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { DraggableAttributes, DraggableSyntheticListeners } from "@dnd-kit/core";
 import type { Column } from "../api/tasks";
+import { Icon } from "./Icon";
 
 interface ColumnHeaderProps {
   column: Column;
@@ -84,7 +85,7 @@ export function ColumnHeader({
           {...handle.listeners}
           {...handle.attributes}
         >
-          ⠿
+          <Icon name="grip" />
         </button>
       )}
       {renaming ? (
@@ -115,7 +116,7 @@ export function ColumnHeader({
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((open) => !open)}
             >
-              ⋯
+              <Icon name="more" />
             </button>
             {menuOpen && (
               <div className="menu" role="menu">

@@ -1,0 +1,91 @@
+export type IconName = "x" | "plus" | "more" | "grip" | "search" | "bell" | "arrow-left" | "arrow-right";
+
+interface IconProps {
+  name: IconName;
+  size?: number;
+}
+
+function Shapes({ name }: { name: IconName }) {
+  switch (name) {
+    case "x":
+      return (
+        <>
+          <path d="M18 6 6 18" />
+          <path d="m6 6 12 12" />
+        </>
+      );
+    case "plus":
+      return (
+        <>
+          <path d="M5 12h14" />
+          <path d="M12 5v14" />
+        </>
+      );
+    case "more":
+      return (
+        <>
+          <circle cx="12" cy="12" r="1" />
+          <circle cx="19" cy="12" r="1" />
+          <circle cx="5" cy="12" r="1" />
+        </>
+      );
+    case "grip":
+      return (
+        <>
+          <circle cx="9" cy="12" r="1" />
+          <circle cx="9" cy="5" r="1" />
+          <circle cx="9" cy="19" r="1" />
+          <circle cx="15" cy="12" r="1" />
+          <circle cx="15" cy="5" r="1" />
+          <circle cx="15" cy="19" r="1" />
+        </>
+      );
+    case "search":
+      return (
+        <>
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </>
+      );
+    case "bell":
+      return (
+        <>
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+        </>
+      );
+    case "arrow-left":
+      return (
+        <>
+          <path d="m12 19-7-7 7-7" />
+          <path d="M19 12H5" />
+        </>
+      );
+    case "arrow-right":
+      return (
+        <>
+          <path d="M5 12h14" />
+          <path d="m12 5 7 7-7 7" />
+        </>
+      );
+  }
+}
+
+export function Icon({ name, size = 16 }: IconProps) {
+  return (
+    <svg
+      className="icon"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <Shapes name={name} />
+    </svg>
+  );
+}

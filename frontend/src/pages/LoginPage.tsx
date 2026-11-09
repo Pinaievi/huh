@@ -36,7 +36,7 @@ export function LoginPage() {
   return (
     <AuthCard
       title="Sign in"
-      subtitle="Welcome back to your team board."
+      subtitle="Continue to your boards"
       error={error}
       submitLabel="Sign in"
       submitting={submitting}

@@ -1,4 +1,5 @@
 import type { FormEvent, ReactNode } from "react";
+import { BoardPreview } from "./BoardPreview";
 
 interface AuthCardProps {
   title: string;
@@ -27,27 +28,36 @@ export function AuthCard({
   };
 
   return (
-    <main className="page-center">
-      <form className="card" onSubmit={handleSubmit} noValidate>
-        <div>
-          <h2>{title}</h2>
-          <p className="subtitle">{subtitle}</p>
+    <main className="auth-page">
+      <div className="auth-main">
+        <div className="brand">
+          <span className="brand-mark">S</span>
+          <span className="brand-name">Synchro</span>
         </div>
 
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
+        <form className="auth-form" onSubmit={handleSubmit} noValidate>
+          <div>
+            <h1 className="auth-title">{title}</h1>
+            <p className="subtitle">{subtitle}</p>
+          </div>
 
-        {children}
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
 
-        <button className="button" type="submit" disabled={submitting}>
-          {submitting ? "Please wait…" : submitLabel}
-        </button>
+          {children}
 
-        <p className="switch-link">{footer}</p>
-      </form>
+          <button className="button" type="submit" disabled={submitting}>
+            {submitting ? "Please wait…" : submitLabel}
+          </button>
+
+          <p className="switch-link">{footer}</p>
+        </form>
+      </div>
+
+      <BoardPreview />
     </main>
   );
 }

@@ -18,6 +18,9 @@ export function AppHeader({ children }: AppHeaderProps) {
       {children}
       <div className="header-spacer" />
       <div className="header-user">
+        <span className="avatar" aria-hidden="true">
+          {(user?.username ?? user?.email ?? "?").charAt(0).toUpperCase()}
+        </span>
         <span className="header-user-name">{user?.username ?? user?.email}</span>
         <button className="link-button" type="button" onClick={() => void logout()}>
           Sign out

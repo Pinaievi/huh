@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
+import { Icon } from "./Icon";
 
 interface AddColumnProps {
   onAdd(name: string): Promise<boolean>;
@@ -27,7 +28,8 @@ export function AddColumn({ onAdd }: AddColumnProps) {
   if (!open) {
     return (
       <button className="add-column" type="button" onClick={() => setOpen(true)}>
-        + Add column
+        <Icon name="plus" />
+        Add column
       </button>
     );
   }

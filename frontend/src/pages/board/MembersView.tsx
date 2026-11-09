@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Member } from "../../api/boards";
+import { Icon } from "../../components/Icon";
 import { useBoardContext } from "../../hooks/useBoard";
 
 const nameOf = (user: { username: string | null; email: string }) => user.username ?? user.email;
@@ -135,9 +136,7 @@ export function MembersView() {
                     disabled={!canRemove}
                     onClick={() => void onRemove(member)}
                   >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true">
-                      <path d="M5 5l14 14M19 5L5 19" />
-                    </svg>
+                    <Icon name="x" />
                   </button>
                 </div>
               );

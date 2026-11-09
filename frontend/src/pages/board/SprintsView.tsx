@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Sprint } from "../../api/sprints";
+import { Icon } from "../../components/Icon";
 import { SprintDialog } from "../../components/SprintDialog";
 import { useBoardContext } from "../../hooks/useBoard";
 import { formatHours } from "../../lib/estimate";
@@ -54,7 +55,8 @@ export function SprintsView() {
         </div>
         {isOwner && (
           <button className="button button-header" type="button" onClick={() => setDialog({ sprint: null })}>
-            + New sprint
+            <Icon name="plus" />
+            New sprint
           </button>
         )}
       </div>

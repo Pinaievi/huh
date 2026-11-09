@@ -1,3 +1,4 @@
+import { Icon } from "../../components/Icon";
 import { useBoardContext } from "../../hooks/useBoard";
 
 export function ListView() {
@@ -13,14 +14,13 @@ export function ListView() {
     <>
       <div className="board-title">
         <div>
-          <div className="eyebrow">Team board</div>
           <h1>{board.name ?? `Board ${board.id}`}</h1>
         </div>
         <span className="mono">{tasks.length} tasks</span>
       </div>
 
       {ordered.length === 0 ? (
-        <p className="muted">No tasks yet. Use “+ New task” to add one.</p>
+        <p className="muted">No tasks yet. Use New task to add one.</p>
       ) : (
         <table className="task-table">
           <thead>
@@ -53,7 +53,7 @@ export function ListView() {
                         aria-label={`Delete task ${task.title ?? task.id}`}
                         onClick={() => void remove(task)}
                       >
-                        ✕
+                        <Icon name="x" />
                       </button>
                     </td>
                   )}
