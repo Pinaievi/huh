@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { APP_GUARD, APP_PIPE } from "@nestjs/core";
 import { ConfigModule } from "@nestjs/config";
+import { ScheduleModule } from "@nestjs/schedule";
 import { ZodValidationPipe } from "nestjs-zod";
 
 import { AppConfig, DbConfig } from "./config.js";
@@ -13,12 +14,14 @@ import { BoardColumnModule } from "./board-column/board-column.module.js";
 import { SprintModule } from "./sprint/sprint.module.js";
 import { TaskModule } from "./task/task.module.js";
 import { DatabaseModule } from "./database/database.module.js";
+import { GithubModule } from "./github/github.module.js";
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
     }),
+    ScheduleModule.forRoot(),
     DatabaseModule,
     AuthModule,
     UserModule,
@@ -26,6 +29,7 @@ import { DatabaseModule } from "./database/database.module.js";
     BoardColumnModule,
     SprintModule,
     TaskModule,
+    GithubModule,
     HealthModule,
   ],
   providers: [

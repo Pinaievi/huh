@@ -9,6 +9,7 @@ import { ConfigService } from "@nestjs/config/dist/index.js";
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
+    rawBody: true,
     logger: new ConsoleLogger({
       prefix: "huh",
       timestamp: true,
