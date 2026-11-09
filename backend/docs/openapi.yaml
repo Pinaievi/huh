@@ -64,7 +64,9 @@ paths:
         '201':
           description: Cookies were set; response body is empty
         '400':
-          description: Invalid credentials or request
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Invalid credentials
           content:
             application/json:
               schema:
@@ -73,7 +75,7 @@ paths:
   /api/auth/password/change:
     post:
       tags: [auth]
-      summary: Change the current user's password
+      summary: Change the current user's password and revoke every session
       operationId: changePassword
       requestBody:
         required: true
@@ -83,7 +85,7 @@ paths:
               $ref: '#/components/schemas/PasswordChangeRequest'
       responses:
         '201':
-          description: Password changed; response body is empty
+          description: Password changed, refresh sessions revoked, and auth cookies cleared
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -95,8 +97,7 @@ paths:
       summary: Rotate the refresh token and set new auth cookies
       operationId: refresh
       security:
-        - accessCookie: []
-          refreshCookie: []
+        - refreshCookie: []
       requestBody:
         required: false
       responses:
@@ -108,12 +109,12 @@ paths:
   /api/auth/logout:
     post:
       tags: [auth]
-      summary: Clear auth cookies
+      summary: Revoke the refresh session and clear auth cookies
       operationId: logout
       security: []
       responses:
         '201':
-          description: Cookies were cleared; response body is empty
+          description: Refresh session revoked and cookies cleared; response body is empty
 
   /api/users/me:
     get:
@@ -954,10 +955,6 @@ components:
           format: email
         notificationChannel:
           $ref: '#/components/schemas/NotificationChannel'
-        telegramChatId:
-          type: string
-          minLength: 1
-          nullable: true
     Board:
       type: object
       required: [id, name, allowEditOthers, createdAt, updatedAt]
@@ -1243,6 +1240,10 @@ components:
           type: integer
           minimum: 1
         sprintId:
+          type: integer
+          minimum: 1
+          nullable: true
+        parentTaskId:
           type: integer
           minimum: 1
           nullable: true

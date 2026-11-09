@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
+import { BoardRole, Prisma } from "@prisma/client";
 import { PrismaService } from "src/database/prisma.service";
 import { UpdateUserDto } from "../dto/update-user.dto";
 
@@ -38,7 +38,11 @@ export class UserService {
     try {
       return await this.prismaService.user.update({
         where: { id: userId },
-        data: dto,
+        data: {
+          username: dto.username,
+          notificationChannel: dto.notificationChannel,
+          email: dto.email?.toLowerCase(),
+        },
         select: userSelect,
       });
     } catch (error) {
@@ -65,12 +69,54 @@ export class UserService {
         throw new NotFoundException("User not found");
       }
 
-      await transaction.task.deleteMany({
-        where: { creatorId: userId },
+      const boards = await transaction.board.findMany({
+        where: {
+          OR: [
+            { members: { some: { userId } } },
+            { tasks: { some: { creatorId: userId } } },
+          ],
+        },
+        select: { id: true },
       });
+
+      for (const board of boards) {
+        await this.keepBoardOwned(transaction, board.id, userId);
+      }
+
       await transaction.user.delete({
         where: { id: userId },
       });
+    });
+  }
+
+  private async keepBoardOwned(
+    transaction: Prisma.TransactionClient,
+    boardId: number,
+    userId: number,
+  ): Promise<void> {
+    const members = await transaction.boardMember.findMany({
+      where: { boardId, userId: { not: userId } },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, userId: true, role: true },
+    });
+    const successor =
+      members.find((member) => member.role === BoardRole.OWNER) ?? members[0];
+
+    if (!successor) {
+      await transaction.board.delete({ where: { id: boardId } });
+      return;
+    }
+
+    if (successor.role !== BoardRole.OWNER) {
+      await transaction.boardMember.update({
+        where: { id: successor.id },
+        data: { role: BoardRole.OWNER },
+      });
+    }
+
+    await transaction.task.updateMany({
+      where: { boardId, creatorId: userId },
+      data: { creatorId: successor.userId },
     });
   }
 

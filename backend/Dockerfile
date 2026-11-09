@@ -10,7 +10,7 @@ RUN corepack enable
 WORKDIR /app
 
 # Install curl for health checks
-RUN apt-get update && apt-get install -y curl \
+RUN apt-get update && apt-get install -y curl openssl \
     && rm -rf /var/lib/apt/lists/*
 
 FROM base AS builder
@@ -54,6 +54,8 @@ COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
 COPY --from=builder --chown=nestjs:nodejs /app/node_modules ./node_modules
 COPY --from=builder --chown=nestjs:nodejs /app/package.json ./package.json
 COPY --from=builder --chown=nestjs:nodejs /app/prisma ./prisma
+COPY --chown=nestjs:nodejs docker-entrypoint.sh ./docker-entrypoint.sh
+RUN chmod +x docker-entrypoint.sh
 
 # TODO: cover swagger later
 # COPY --chown=nestjs:nodejs /app/swagger.yaml ./swagger.yaml
@@ -63,5 +65,5 @@ USER nestjs
 
 EXPOSE 3000
 
-ENTRYPOINT ["node"]
-CMD ["dist/main.js"]
+ENTRYPOINT ["./docker-entrypoint.sh"]
+CMD ["node", "dist/main.js"]
