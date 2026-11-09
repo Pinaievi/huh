@@ -122,7 +122,7 @@ The Nest container gets `DATABASE_URL` pointed at the `postgres` service. Copy `
 docker compose exec -it api pnpm run db:migrate
 ```
 
-You can also run `pnpm run db:migrate` on the host with `DATABASE_URL=postgresql://app:dev@localhost:5432/app` (match `POSTGRES_*` and `POSTGRES_PORT` if you changed them).
+You can also run `pnpm run db:migrate` on the host with `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/syncro`.
 
 **Hot reload:** The stack sets `TSC_WATCHFILE` / `TSC_WATCHDIRECTORY` polling and `consistent` bind mounts so edits under `src/` (and `prisma/`) on the host reliably trigger `nest start --watch` inside the container. If changes still do not apply, recreate the stack (`docker compose ... down` then `up`).
 

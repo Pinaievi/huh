@@ -108,6 +108,7 @@ export class MembershipService {
   }
 
   async delete(boardId: number, memberId: number, userId: number) {
+    await this.ensureMember(boardId, userId);
     const membership = await this.findOne(boardId, memberId);
     const isOwner = await this.prismaService.boardMember.findFirst({
       where: { boardId, userId, role: "OWNER" },

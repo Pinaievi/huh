@@ -37,7 +37,11 @@ export class AuthGuard implements CanActivate {
       const jwtSecret = this.configService.getOrThrow<string>("JWT_SECRET");
       const secret = new TextEncoder().encode(jwtSecret);
       const { payload } = await jose.jwtVerify(token, secret);
-      if (!payload.sub || !Number.isInteger(Number(payload.sub))) {
+      if (
+        payload.type !== "access" ||
+        !payload.sub ||
+        !Number.isInteger(Number(payload.sub))
+      ) {
         throw new UnauthorizedException();
       }
       const user = await this.prismaService.user.findUnique({

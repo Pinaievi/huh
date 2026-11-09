@@ -118,18 +118,18 @@ export class TaskService {
   ) {
     const membership = await this.getMembership(boardId, userId);
     const task = await this.findTask(boardId, taskId);
-
-    if (
-      membership.role !== BoardRole.OWNER &&
-      (!membership.board.allowEditOthers ||
-        !this.hasOnlyMemberEditableFields(dto))
-    ) {
-      throw new ForbiddenException("Members cannot change sprint or estimate");
-    }
+    this.assertCanManageTask(
+      membership,
+      task,
+      userId,
+      "Members cannot edit tasks created by others",
+    );
 
     await this.ensureTaskRelations(boardId, dto, taskId);
     const targetColumnId = dto.columnId ?? task.columnId;
-    await this.ensureDoneTransition(boardId, task.parentTaskId, targetColumnId);
+    const parentTaskId =
+      dto.parentTaskId !== undefined ? dto.parentTaskId : task.parentTaskId;
+    await this.ensureDoneTransition(boardId, parentTaskId, targetColumnId);
 
     return this.prismaService.$transaction(async (transaction) => {
       const targetColumnKind = await this.getColumnKind(targetColumnId);
@@ -270,15 +270,13 @@ export class TaskService {
     userId: number,
   ) {
     const membership = await this.getMembership(boardId, actorId);
-    if (
-      membership.role !== BoardRole.OWNER &&
-      !membership.board.allowEditOthers
-    ) {
-      throw new ForbiddenException(
-        "Members cannot assign tasks while board editing is restricted",
-      );
-    }
-    await this.findTask(boardId, taskId);
+    const task = await this.findTask(boardId, taskId);
+    this.assertCanManageTask(
+      membership,
+      task,
+      actorId,
+      "Members cannot assign tasks created by others",
+    );
     await this.ensureMember(boardId, userId);
 
     try {
@@ -305,22 +303,21 @@ export class TaskService {
     userId: number,
   ): Promise<void> {
     const membership = await this.getMembership(boardId, userId);
-    if (
-      membership.role !== BoardRole.OWNER &&
-      !membership.board.allowEditOthers
-    ) {
-      throw new ForbiddenException(
-        "Members cannot assign tasks while board editing is restricted",
-      );
-    }
     const assignment = await this.prismaService.taskAssignee.findFirst({
       where: { id: assignmentId, taskId, task: { boardId } },
-      select: { id: true },
+      select: { id: true, task: { select: { creatorId: true } } },
     });
 
     if (!assignment) {
       throw new NotFoundException("Assignment not found");
     }
+
+    this.assertCanManageTask(
+      membership,
+      assignment.task,
+      userId,
+      "Members cannot assign tasks created by others",
+    );
 
     await this.prismaService.taskAssignee.delete({
       where: { id: assignment.id },
@@ -435,10 +432,24 @@ export class TaskService {
     return column.kind;
   }
 
-  private hasOnlyMemberEditableFields(dto: UpdateTaskDto): boolean {
-    return Object.keys(dto).every((field) =>
-      ["columnId", "position", "title", "description"].includes(field),
-    );
+  private assertCanManageTask(
+    membership: {
+      role: BoardRole;
+      board: { allowEditOthers: boolean };
+    },
+    task: { creatorId: number },
+    userId: number,
+    message: string,
+  ) {
+    if (membership.role === BoardRole.OWNER) {
+      return;
+    }
+
+    if (membership.board.allowEditOthers || task.creatorId === userId) {
+      return;
+    }
+
+    throw new ForbiddenException(message);
   }
 
   private isPrismaError(error: unknown, code: string): boolean {
