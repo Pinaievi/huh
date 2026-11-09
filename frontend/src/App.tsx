@@ -6,6 +6,8 @@ import { RegisterPage } from "./pages/RegisterPage";
 import { BoardLayout } from "./pages/board/BoardLayout";
 import { KanbanView } from "./pages/board/KanbanView";
 import { ListView } from "./pages/board/ListView";
+import { MembersView } from "./pages/board/MembersView";
+import { SprintsView } from "./pages/board/SprintsView";
 
 export function App() {
   return (
@@ -19,6 +21,8 @@ export function App() {
         <Route path="/boards/:boardId" element={<BoardLayout />}>
           <Route index element={<KanbanView />} />
           <Route path="list" element={<ListView />} />
+          <Route path="sprints" element={<SprintsView />} />
+          <Route path="members" element={<MembersView />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

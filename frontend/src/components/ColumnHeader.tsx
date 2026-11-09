@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import type { DraggableAttributes, DraggableSyntheticListeners } from "@dnd-kit/core";
 import type { Column } from "../api/tasks";
 
 interface ColumnHeaderProps {
@@ -11,6 +12,11 @@ interface ColumnHeaderProps {
   onRename(name: string): Promise<boolean>;
   onDelete(): void;
   onMove(delta: -1 | 1): void;
+  handle?: {
+    ref: (element: HTMLElement | null) => void;
+    listeners?: DraggableSyntheticListeners;
+    attributes?: DraggableAttributes;
+  };
 }
 
 export function ColumnHeader({
@@ -22,6 +28,7 @@ export function ColumnHeader({
   onRename,
   onDelete,
   onMove,
+  handle,
 }: ColumnHeaderProps) {
   const label = column.name ?? `Column ${column.id}`;
   const [menuOpen, setMenuOpen] = useState(false);
@@ -68,6 +75,18 @@ export function ColumnHeader({
 
   return (
     <div className="column-head">
+      {canManage && handle && !renaming && (
+        <button
+          className="drag-handle"
+          type="button"
+          ref={handle.ref}
+          aria-label={`Drag column ${label}`}
+          {...handle.listeners}
+          {...handle.attributes}
+        >
+          ⠿
+        </button>
+      )}
       {renaming ? (
         <form className="column-rename" onSubmit={submitRename}>
           <input

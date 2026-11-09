@@ -18,3 +18,8 @@ export function hoursInputToMinutes(input: string): number | null | undefined {
   if (!Number.isFinite(hours) || hours < 0) return undefined;
   return Math.round(hours * 60);
 }
+
+export function formatHours(minutes: number): string {
+  const hours = Math.round((minutes / 60) * 10) / 10;
+  return `${hours} h`;
+}

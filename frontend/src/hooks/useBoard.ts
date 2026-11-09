@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
-import { getBoard, listMembers } from "../api/boards";
+import {
+  addMemberByEmail,
+  getBoard,
+  listMembers,
+  removeMember as removeMemberApi,
+  updateBoard,
+  updateMemberRole,
+} from "../api/boards";
 import type { Board, Member } from "../api/boards";
 import { ApiError } from "../api/client";
 import { createColumn, deleteColumn as deleteColumnApi, moveColumnTo, renameColumn as renameColumnApi } from "../api/columns";
-import { listSprints } from "../api/sprints";
-import type { Sprint } from "../api/sprints";
+import { createSprint, deleteSprint as deleteSprintApi, listSprints, updateSprint } from "../api/sprints";
+import type { Sprint, SprintInput, SprintStatus } from "../api/sprints";
 import {
   assignTask,
   createTask,
@@ -36,6 +43,17 @@ export interface BoardContext {
   renameColumn(column: Column, name: string): Promise<boolean>;
   deleteColumn(column: Column): Promise<void>;
   moveColumn(column: Column, delta: -1 | 1): Promise<void>;
+  moveColumnToIndex(column: Column, index: number): Promise<void>;
+  members: Member[];
+  currentUserId: number | null;
+  addMember(email: string): Promise<string | null>;
+  changeRole(member: Member, role: Member["role"]): Promise<void>;
+  removeMember(member: Member): Promise<boolean>;
+  setAllowEditOthers(value: boolean): Promise<void>;
+  sprints: Sprint[];
+  saveSprint(sprint: Sprint | null, input: SprintInput): Promise<string | null>;
+  setSprintStatus(sprint: Sprint, status: SprintStatus): Promise<void>;
+  deleteSprint(sprint: Sprint): Promise<string | null>;
 }
 
 export const useBoardContext = () => useOutletContext<BoardContext>();
@@ -50,10 +68,10 @@ export function useBoard(boardId: number) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [sprints, setSprints] = useState<Sprint[]>([]);
-  const [isOwner, setIsOwner] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const isOwner = members.some((m) => m.userId === user?.id && m.role === "OWNER");
 
   const load = useCallback(async () => {
     if (!Number.isInteger(boardId)) {
@@ -74,7 +92,6 @@ export function useBoard(boardId: number) {
       setTasks(taskData);
       setMembers(memberData);
       setSprints(sprintData);
-      setIsOwner(memberData.some((m) => m.userId === user?.id && m.role === "OWNER"));
     } catch (e) {
       setLoadError(errorText(e, "Could not load the board."));
     } finally {
@@ -209,12 +226,17 @@ export function useBoard(boardId: number) {
     [boardId, refreshColumns, tasks],
   );
 
-  const moveColumn = useCallback(
-    async (column: Column, delta: -1 | 1) => {
+  const moveColumnToIndex = useCallback(
+    async (column: Column, index: number) => {
       const ordered = [...columns].sort((a, b) => a.position - b.position);
-      const index = ordered.findIndex((c) => c.id === column.id);
-      const target = index + delta;
-      if (index < 0 || target < 0 || target >= ordered.length) return;
+      const from = ordered.findIndex((c) => c.id === column.id);
+      const target = Math.min(Math.max(index, 0), ordered.length - 1);
+      if (from < 0 || from === target) return;
+
+      const next = [...ordered];
+      const [moved] = next.splice(from, 1);
+      if (moved) next.splice(target, 0, moved);
+      setColumns(next.map((c, i) => ({ ...c, position: i })));
       setActionError(null);
       try {
         await reposition(ordered, column.id, target, (id, to) => moveColumnTo(boardId, id, to));
@@ -229,6 +251,132 @@ export function useBoard(boardId: number) {
       }
     },
     [boardId, columns, refreshColumns],
+  );
+
+  const moveColumn = useCallback(
+    async (column: Column, delta: -1 | 1) => {
+      const ordered = [...columns].sort((a, b) => a.position - b.position);
+      const index = ordered.findIndex((c) => c.id === column.id);
+      if (index < 0) return;
+      await moveColumnToIndex(column, index + delta);
+    },
+    [columns, moveColumnToIndex],
+  );
+
+  const refreshMembers = useCallback(async () => {
+    setMembers(await listMembers(boardId));
+  }, [boardId]);
+
+  const addMember = useCallback(
+    async (email: string): Promise<string | null> => {
+      try {
+        await addMemberByEmail(boardId, email);
+        await refreshMembers();
+        return null;
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 400) {
+          return "The server cannot add members by email yet.";
+        }
+        return errorText(e, "Could not add the member.");
+      }
+    },
+    [boardId, refreshMembers],
+  );
+
+  const changeRole = useCallback(
+    async (member: Member, role: Member["role"]) => {
+      if (member.role === role) return;
+      setActionError(null);
+      try {
+        await updateMemberRole(boardId, member.id, role);
+      } catch (e) {
+        setActionError(errorText(e, "Could not change the role."));
+      } finally {
+        try {
+          await refreshMembers();
+        } catch {
+          setActionError("Could not refresh the members.");
+        }
+      }
+    },
+    [boardId, refreshMembers],
+  );
+
+  const removeMember = useCallback(
+    async (member: Member): Promise<boolean> => {
+      setActionError(null);
+      try {
+        await removeMemberApi(boardId, member.id);
+        if (member.userId !== user?.id) await refreshMembers();
+        return true;
+      } catch (e) {
+        setActionError(errorText(e, "Could not remove the member."));
+        return false;
+      }
+    },
+    [boardId, refreshMembers, user?.id],
+  );
+
+  const setAllowEditOthers = useCallback(
+    async (value: boolean) => {
+      setActionError(null);
+      try {
+        setBoard(await updateBoard(boardId, { allowEditOthers: value }));
+      } catch (e) {
+        setActionError(errorText(e, "Could not change the board setting."));
+      }
+    },
+    [boardId],
+  );
+
+  const saveSprint = useCallback(
+    async (sprint: Sprint | null, input: SprintInput): Promise<string | null> => {
+      try {
+        if (sprint) await updateSprint(boardId, sprint.id, input);
+        else await createSprint(boardId, input);
+        setSprints(await listSprints(boardId));
+        return null;
+      } catch (e) {
+        return errorText(e, "Could not save the sprint.");
+      }
+    },
+    [boardId],
+  );
+
+  const setSprintStatus = useCallback(
+    async (sprint: Sprint, status: SprintStatus) => {
+      setActionError(null);
+      try {
+        await updateSprint(boardId, sprint.id, { status });
+      } catch (e) {
+        setActionError(errorText(e, "Could not change the sprint status."));
+      }
+      try {
+        setSprints(await listSprints(boardId));
+      } catch {
+        setActionError("Could not refresh the sprints.");
+      }
+    },
+    [boardId],
+  );
+
+  const deleteSprint = useCallback(
+    async (sprint: Sprint): Promise<string | null> => {
+      try {
+        await deleteSprintApi(boardId, sprint.id);
+      } catch (e) {
+        return errorText(e, "Could not delete the sprint.");
+      }
+      try {
+        const [sprintData, taskData] = await Promise.all([listSprints(boardId), listTasks(boardId)]);
+        setSprints(sprintData);
+        setTasks(taskData);
+      } catch {
+        setActionError("Could not refresh the board.");
+      }
+      return null;
+    },
+    [boardId],
   );
 
   const canMove = isOwner || board?.allowEditOthers === true;
@@ -252,5 +400,14 @@ export function useBoard(boardId: number) {
     renameColumn,
     deleteColumn,
     moveColumn,
+    moveColumnToIndex,
+    addMember,
+    changeRole,
+    removeMember,
+    setAllowEditOthers,
+    saveSprint,
+    setSprintStatus,
+    deleteSprint,
+    currentUserId: user?.id ?? null,
   };
 }

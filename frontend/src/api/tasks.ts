@@ -20,6 +20,7 @@ export interface Task {
   title: string | null;
   description: string | null;
   estimateMinutes: number | null;
+  spentMinutes: number;
   position: number;
   assignees: Assignee[];
 }

@@ -36,7 +36,17 @@ const taskDragId = (task: Task) => `task-${task.id}`;
 const taskDropId = (task: Task) => `over-task-${task.id}`;
 const columnDropId = (column: Column) => `column-${column.id}`;
 
+const isColumnDrag = (data: unknown) => (data as { type?: string } | undefined)?.type === "column";
+
 const collide: CollisionDetection = (args) => {
+  if (isColumnDrag(args.active.data.current)) {
+    const onlyColumns = {
+      ...args,
+      droppableContainers: args.droppableContainers.filter((c) => String(c.id).startsWith("column-")),
+    };
+    const columnHits = pointerWithin(onlyColumns);
+    return columnHits.length > 0 ? columnHits : closestCenter(onlyColumns);
+  }
   const hits = pointerWithin(args);
   const cards = hits.filter((hit) => String(hit.id).startsWith("over-task-"));
   if (cards.length > 0) return cards;
@@ -144,7 +154,11 @@ function TaskCardBody({ task, canDelete, onDelete }: Omit<CardProps, "canMove" |
 }
 
 function TaskCard({ task, canMove, canDelete, onDelete, onOpen }: CardProps) {
-  const drag = useDraggable({ id: taskDragId(task), data: { task }, disabled: !canMove });
+  const drag = useDraggable({
+    id: taskDragId(task),
+    data: { type: "task", task },
+    disabled: !canMove,
+  });
   const drop = useDroppable({ id: taskDropId(task), data: { type: "task", task } });
 
   const setRef = (node: HTMLElement | null) => {
@@ -200,15 +214,29 @@ function KanbanColumn({
   onDeleteColumn,
   onMoveColumn,
 }: ColumnProps) {
-  const { setNodeRef, isOver } = useDroppable({
+  const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: columnDropId(column),
     data: { type: "column", column },
   });
+  const drag = useDraggable({
+    id: `col-${column.id}`,
+    data: { type: "column", column },
+    disabled: !canManage,
+  });
+
+  const setRef = (node: HTMLElement | null) => {
+    setDropRef(node);
+    drag.setNodeRef(node);
+  };
+
+  const classes = ["column"];
+  if (isOver && !drag.isDragging) classes.push("drop-target");
+  if (drag.isDragging) classes.push("dragging");
 
   return (
     <section
-      ref={setNodeRef}
-      className={isOver ? "column drop-target" : "column"}
+      ref={setRef}
+      className={classes.join(" ")}
       style={{ borderTopColor: COLUMN_COLOR[column.kind] }}
       aria-label={column.name ?? `Column ${column.id}`}
       data-column-id={column.id}
@@ -222,6 +250,11 @@ function KanbanColumn({
         onRename={onRename}
         onDelete={onDeleteColumn}
         onMove={onMoveColumn}
+        handle={{
+          ref: drag.setActivatorNodeRef,
+          listeners: drag.listeners,
+          attributes: drag.attributes,
+        }}
       />
       {cards.map((task) => (
         <TaskCard
@@ -254,8 +287,10 @@ export function KanbanView() {
     renameColumn,
     deleteColumn,
     moveColumn,
+    moveColumnToIndex,
   } = useBoardContext();
   const [active, setActive] = useState<Task | null>(null);
+  const [activeColumn, setActiveColumn] = useState<Column | null>(null);
   const justDragged = useRef(false);
 
   const sensors = useSensors(
@@ -267,15 +302,30 @@ export function KanbanView() {
   const done = allTasks.filter((task) => doneIds.has(task.columnId)).length;
 
   const onDragStart = (event: DragStartEvent) => {
-    setActive((event.active.data.current?.task as Task | undefined) ?? null);
+    const data = event.active.data.current;
+    if (isColumnDrag(data)) {
+      setActiveColumn((data as { column: Column }).column);
+    } else {
+      setActive((data?.task as Task | undefined) ?? null);
+    }
   };
 
   const onDragEnd = (event: DragEndEvent) => {
     setActive(null);
+    setActiveColumn(null);
     justDragged.current = true;
     setTimeout(() => {
       justDragged.current = false;
     }, 0);
+    if (isColumnDrag(event.active.data.current)) {
+      const movedColumn = (event.active.data.current as { column: Column }).column;
+      const overData = event.over?.data.current as { type?: string; column?: Column } | undefined;
+      if (overData?.type === "column" && overData.column && overData.column.id !== movedColumn.id) {
+        const index = columns.findIndex((c) => c.id === overData.column?.id);
+        void moveColumnToIndex(movedColumn, index);
+      }
+      return;
+    }
     const dragged = event.active.data.current?.task as Task | undefined;
     const over = event.over?.data.current as
       | { type: "task"; task: Task }
@@ -320,7 +370,10 @@ export function KanbanView() {
         collisionDetection={collide}
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
-        onDragCancel={() => setActive(null)}
+        onDragCancel={() => {
+          setActive(null);
+          setActiveColumn(null);
+        }}
       >
         <div className="columns">
           {columns.map((column, index) => (
@@ -344,7 +397,13 @@ export function KanbanView() {
           ))}
         </div>
         <DragOverlay>
-          {active ? (
+          {activeColumn ? (
+            <div className="column column-ghost">
+              <div className="column-head">
+                <h2>{activeColumn.name ?? `Column ${activeColumn.id}`}</h2>
+              </div>
+            </div>
+          ) : active ? (
             <article className="card-task overlay-card">
               <TaskCardBody task={active} canDelete={false} onDelete={() => {}} />
             </article>

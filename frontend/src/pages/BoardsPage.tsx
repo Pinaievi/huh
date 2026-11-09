@@ -69,16 +69,18 @@ export function BoardsPage() {
           </p>
         )}
 
-        {boards === null && !error && <p className="muted">Loading…</p>}
-        {boards?.length === 0 && <p className="muted">No boards yet. Create your first one above.</p>}
+        <section className="boards-panel" aria-label="Boards">
+          {boards === null && !error && <p className="muted">Loading…</p>}
+          {boards?.length === 0 && <p className="muted">No boards yet. Create your first one above.</p>}
 
-        <ul className="board-list">
-          {boards?.map((board) => (
-            <li key={board.id}>
-              <Link to={`/boards/${board.id}`}>{board.name ?? `Board ${board.id}`}</Link>
-            </li>
-          ))}
-        </ul>
+          <ul className="board-list">
+            {boards?.map((board) => (
+              <li key={board.id}>
+                <Link to={`/boards/${board.id}`}>{board.name ?? `Board ${board.id}`}</Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       </main>
     </div>
   );

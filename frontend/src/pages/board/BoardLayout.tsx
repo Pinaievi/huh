@@ -28,6 +28,15 @@ export function BoardLayout() {
     renameColumn,
     deleteColumn,
     moveColumn,
+    moveColumnToIndex,
+    addMember,
+    changeRole,
+    removeMember,
+    setAllowEditOthers,
+    saveSprint,
+    setSprintStatus,
+    deleteSprint,
+    currentUserId,
   } = useBoard(boardId);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -75,6 +84,17 @@ export function BoardLayout() {
         renameColumn,
         deleteColumn,
         moveColumn,
+        moveColumnToIndex,
+        members,
+        currentUserId,
+        addMember,
+        changeRole,
+        removeMember,
+        setAllowEditOthers,
+        sprints,
+        saveSprint,
+        setSprintStatus,
+        deleteSprint,
       }
     : null;
 
@@ -86,12 +106,11 @@ export function BoardLayout() {
             Board
           </NavLink>
           <NavLink to={`/boards/${boardId}/list`}>List</NavLink>
-          <span className="nav-disabled" aria-disabled="true" title="Coming soon">
-            Sprints
-          </span>
+          <NavLink to={`/boards/${boardId}/sprints`}>Sprints</NavLink>
           <span className="nav-disabled" aria-disabled="true" title="Coming soon">
             Git
           </span>
+          <NavLink to={`/boards/${boardId}/members`}>Members</NavLink>
         </nav>
         <div className="header-spacer" />
         <input
