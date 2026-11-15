@@ -11,7 +11,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { ZodValidationPipe } from "nestjs-zod";
-import { BoardMemberGuard } from "src/shared/guards/board-member.guard.js";
+import { BoardMemberGuard } from "src/shared/guards/board-member.guard";
 import { LinkCommitDto, linkCommitSchema } from "../dto/link-commit.dto.js";
 import { CommitLinkService } from "../services/commit-link.service.js";
 

@@ -754,7 +754,8 @@ paths:
       description: |
         Board owner only. The token is a fine-grained PAT with Contents
         read and Webhooks read and write on this repository. The token and
-        webhook secret are stored encrypted and are not returned.
+        webhook secret are stored encrypted and are not returned. Configure
+        APP_PUBLIC_URL and a unique TOKEN_ENCRYPTION_KEY before connecting.
       operationId: createRepository
       requestBody:
         required: true
@@ -779,6 +780,12 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '503':
+          description: Repository integration configuration is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     get:
       tags: [repositories]
       summary: List repositories connected to a board
@@ -863,6 +870,23 @@ paths:
             type: string
             enum: ['true', 'false']
           description: When true, only commits that are not linked to a task are returned.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+          description: Maximum number of commits to return.
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          description: Number of commits to skip.
       responses:
         '200':
           description: Commits ordered by commit time
@@ -1282,12 +1306,19 @@ components:
           type: string
           format: email
     CreateMembershipRequest:
-      type: object
-      required: [userId]
-      properties:
-        userId:
-          type: integer
-          minimum: 1
+      oneOf:
+        - type: object
+          required: [userId]
+          properties:
+            userId:
+              type: integer
+              minimum: 1
+        - type: object
+          required: [email]
+          properties:
+            email:
+              type: string
+              format: email
     UpdateMembershipRequest:
       type: object
       required: [role]

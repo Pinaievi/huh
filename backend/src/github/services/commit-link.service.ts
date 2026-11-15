@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { PrismaService } from "src/database/prisma.service.js";
+import { PrismaService } from "src/database/prisma.service";
 
 @Injectable()
 export class CommitLinkService {
@@ -27,7 +27,7 @@ export class CommitLinkService {
         createdAt: true,
         updatedAt: true,
       },
-      orderBy: { committedAt: "desc" },
+      orderBy: [{ committedAt: "desc" }, { id: "desc" }],
     });
   }
 
@@ -35,6 +35,8 @@ export class CommitLinkService {
     boardId: number,
     repositoryId: number,
     unlinked: boolean,
+    limit: number,
+    offset: number,
   ) {
     const repository = await this.prisma.gitRepository.findFirst({
       where: { id: repositoryId, boardId },
@@ -61,6 +63,8 @@ export class CommitLinkService {
         updatedAt: true,
       },
       orderBy: { committedAt: "desc" },
+      take: limit,
+      skip: offset,
     });
   }
 

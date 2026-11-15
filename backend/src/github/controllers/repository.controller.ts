@@ -13,16 +13,13 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { ZodValidationPipe } from "nestjs-zod";
-import { BoardMemberGuard } from "src/shared/guards/board-member.guard.js";
-import { BoardOwnerGuard } from "src/shared/guards/board-owner.guard.js";
+import { BoardMemberGuard } from "src/shared/guards/board-member.guard";
+import { BoardOwnerGuard } from "src/shared/guards/board-owner.guard";
 import {
   CreateRepositoryDto,
   createRepositorySchema,
 } from "../dto/create-repository.dto.js";
-import {
-  ListCommitsQueryDto,
-  listCommitsQuerySchema,
-} from "../dto/list-commits-query.dto.js";
+import { ListCommitsQueryDto } from "../dto/list-commits-query.dto.js";
 import {
   UpdateRepositoryDto,
   updateRepositorySchema,
@@ -82,13 +79,14 @@ export class RepositoryController {
   listCommits(
     @Param("boardId", ParseIntPipe) boardId: number,
     @Param("repositoryId", ParseIntPipe) repositoryId: number,
-    @Query(new ZodValidationPipe(listCommitsQuerySchema))
-    query: ListCommitsQueryDto,
+    @Query() query: ListCommitsQueryDto,
   ) {
     return this.commitLinkService.listForRepository(
       boardId,
       repositoryId,
-      query.unlinked,
+      query.unlinked ?? false,
+      query.limit,
+      query.offset,
     );
   }
 }

@@ -4,12 +4,13 @@ import {
   Injectable,
   InternalServerErrorException,
   NotFoundException,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { randomBytes } from "node:crypto";
-import { GithubConfig } from "src/config.js";
-import { PrismaService } from "src/database/prisma.service.js";
-import { TokenCipher } from "src/shared/services/token-cipher.service.js";
+import { GithubConfig } from "src/config";
+import { PrismaService } from "src/database/prisma.service";
+import { TokenCipher } from "src/shared/services/token-cipher.service";
 import { CLAIM_MS } from "../constants/index.js";
 import { CreateRepositoryDto } from "../dto/create-repository.dto.js";
 import { parseGithubRepoUrl } from "../utils/index.js";
@@ -26,6 +27,7 @@ export class RepositoryService {
 
   async create(boardId: number, dto: CreateRepositoryDto) {
     const parsed = parseGithubRepoUrl(dto.url);
+    const accessTokenEnc = this.cipher.encrypt(dto.accessToken);
     const remote = await this.readRepo(
       dto.accessToken,
       parsed.owner,
@@ -48,6 +50,7 @@ export class RepositoryService {
     }
 
     const secret = randomBytes(32).toString("hex");
+    const webhookSecretEnc = this.cipher.encrypt(secret);
     const webhookId = await this.createHook(dto.accessToken, remote, secret);
 
     try {
@@ -59,8 +62,8 @@ export class RepositoryService {
           name: remote.name,
           githubRepoId: remote.id,
           defaultBranch: remote.defaultBranch,
-          accessTokenEnc: this.cipher.encrypt(dto.accessToken),
-          webhookSecret: this.cipher.encrypt(secret),
+          accessTokenEnc,
+          webhookSecret: webhookSecretEnc,
           webhookId,
           syncedUntil: new Date(),
           nextSyncAt: new Date(Date.now() + CLAIM_MS),
@@ -238,7 +241,7 @@ export class RepositoryService {
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "APP_PUBLIC_URL is not set";
-      throw new InternalServerErrorException(message);
+      throw new ServiceUnavailableException(message);
     }
   }
 
