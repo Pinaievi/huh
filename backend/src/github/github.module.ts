@@ -1,9 +1,9 @@
 import { Module } from "@nestjs/common";
-import { GithubConfig } from "src/config.js";
-import { DatabaseModule } from "src/database/database.module.js";
-import { BoardMemberGuard } from "src/shared/guards/board-member.guard.js";
-import { BoardOwnerGuard } from "src/shared/guards/board-owner.guard.js";
-import { TokenCipher } from "src/shared/services/token-cipher.service.js";
+import { GithubConfig } from "src/config";
+import { DatabaseModule } from "src/database/database.module";
+import { BoardMemberGuard } from "src/shared/guards/board-member.guard";
+import { BoardOwnerGuard } from "src/shared/guards/board-owner.guard";
+import { TokenCipher } from "src/shared/services/token-cipher.service";
 import { CommitController } from "./controllers/commit.controller.js";
 import { GithubWebhookController } from "./controllers/github-webhook.controller.js";
 import { RepositoryController } from "./controllers/repository.controller.js";

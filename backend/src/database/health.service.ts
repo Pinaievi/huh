@@ -1,13 +1,13 @@
-import { Injectable } from '@nestjs/common';
-import { PrismaHealthIndicator } from '@nestjs/terminus';
+import { Injectable } from "@nestjs/common";
+import { PrismaHealthIndicator } from "@nestjs/terminus";
 
-import { PrismaService } from './prisma.service.js';
-import type { AppHealthCheckService } from '../health/types.js';
+import { PrismaService } from "./prisma.service.js";
+import type { AppHealthCheckService } from "../health/types.js";
 
 @Injectable()
 export class PrismaHealthService implements AppHealthCheckService {
-  readonly errorSeverity = 'error';
-  readonly name = 'database';
+  readonly errorSeverity = "error";
+  readonly name = "database";
 
   constructor(
     private readonly prisma: PrismaService,

@@ -1,5 +1,5 @@
-import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { Injectable, OnModuleInit, Logger } from "@nestjs/common";
+import { PrismaClient } from "@prisma/client";
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit {
@@ -8,9 +8,9 @@ export class PrismaService extends PrismaClient implements OnModuleInit {
   async onModuleInit() {
     try {
       await this.$connect();
-      this.logger.log('Database connection established.');
+      this.logger.log("Database connection established.");
     } catch (error) {
-      this.logger.error('Error establishing database connection:', error);
+      this.logger.error("Error establishing database connection:", error);
       throw error;
     }
   }

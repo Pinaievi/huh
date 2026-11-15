@@ -13,14 +13,8 @@ import { ZodValidationPipe } from "nestjs-zod";
 import { User } from "src/shared/decorators/user.decorator";
 import { BoardMemberGuard } from "src/shared/guards/board-member.guard";
 import { BoardOwnerGuard } from "src/shared/guards/board-owner.guard";
-import {
-  CreateTaskDto,
-  createTaskSchema,
-} from "../dto/create-task.dto";
-import {
-  UpdateTaskDto,
-  updateTaskSchema,
-} from "../dto/update-task.dto";
+import { CreateTaskDto, createTaskSchema } from "../dto/create-task.dto";
+import { UpdateTaskDto, updateTaskSchema } from "../dto/update-task.dto";
 import {
   CreateAssignmentDto,
   createAssignmentSchema,
@@ -95,11 +89,6 @@ export class TaskController {
     @Param("assignmentId", ParseIntPipe) assignmentId: number,
     @User("id") userId: number,
   ) {
-    return this.taskService.unassign(
-      boardId,
-      taskId,
-      assignmentId,
-      userId,
-    );
+    return this.taskService.unassign(boardId, taskId, assignmentId, userId);
   }
 }

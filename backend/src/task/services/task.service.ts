@@ -144,10 +144,12 @@ export class TaskService {
       const offset = count + task.id + 1_000_000;
       const temporaryPosition = offset;
 
-      await transaction.task.update({
-        where: { id: task.id },
-        data: { position: temporaryPosition },
-      });
+      if (changingColumn || targetPosition !== task.position) {
+        await transaction.task.update({
+          where: { id: task.id },
+          data: { position: temporaryPosition },
+        });
+      }
 
       if (changingColumn) {
         await transaction.task.updateMany({

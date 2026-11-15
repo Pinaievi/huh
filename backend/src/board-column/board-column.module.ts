@@ -8,10 +8,6 @@ import { BoardColumnService } from "./services/board-column.service.js";
 @Module({
   imports: [DatabaseModule],
   controllers: [BoardColumnController],
-  providers: [
-    BoardColumnService,
-    BoardMemberGuard,
-    BoardOwnerGuard,
-  ],
+  providers: [BoardColumnService, BoardMemberGuard, BoardOwnerGuard],
 })
 export class BoardColumnModule {}

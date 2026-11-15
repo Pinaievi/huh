@@ -1,4 +1,8 @@
-import { Injectable, InternalServerErrorException } from "@nestjs/common";
+import {
+  Injectable,
+  InternalServerErrorException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
@@ -48,12 +52,12 @@ export class TokenCipher {
   private key(): Buffer {
     const raw = this.config.get<string>("TOKEN_ENCRYPTION_KEY");
     if (!raw) {
-      throw new InternalServerErrorException("TOKEN_ENCRYPTION_KEY is not set");
+      throw new ServiceUnavailableException("TOKEN_ENCRYPTION_KEY is not set");
     }
 
     const key = Buffer.from(raw, "base64");
     if (key.length !== 32) {
-      throw new InternalServerErrorException(
+      throw new ServiceUnavailableException(
         "TOKEN_ENCRYPTION_KEY must decode to 32 bytes",
       );
     }

@@ -8,7 +8,7 @@ import {
   type RawBodyRequest,
 } from "@nestjs/common";
 import type { Request } from "express";
-import { Public } from "src/shared/decorators/public.decorator.js";
+import { Public } from "src/shared/decorators/public.decorator";
 import { GithubWebhookService } from "../services/github-webhook.service.js";
 import { headerValue } from "../utils/index.js";
 

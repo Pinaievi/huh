@@ -1,8 +1,8 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { GitRepository } from "@prisma/client";
-import { PrismaService } from "src/database/prisma.service.js";
-import { TokenCipher } from "src/shared/services/token-cipher.service.js";
+import { PrismaService } from "src/database/prisma.service";
+import { TokenCipher } from "src/shared/services/token-cipher.service";
 import { CLAIM_MS, MAX_BACKOFF_MS, OVERLAP_MS } from "../constants/index.js";
 import { CommitIngestService } from "./commit-ingest.service.js";
 import { GithubClient, GithubRequestError } from "./github-client.service.js";

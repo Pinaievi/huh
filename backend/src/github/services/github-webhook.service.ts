@@ -5,8 +5,8 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { PrismaService } from "src/database/prisma.service.js";
-import { TokenCipher } from "src/shared/services/token-cipher.service.js";
+import { PrismaService } from "src/database/prisma.service";
+import { TokenCipher } from "src/shared/services/token-cipher.service";
 import {
   isTruncated,
   readPushCommits,

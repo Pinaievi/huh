@@ -35,7 +35,9 @@ export class BoardOwnerGuard implements CanActivate {
     }
 
     if (membership.role !== "OWNER") {
-      throw new ForbiddenException("Only the board owner can perform this action");
+      throw new ForbiddenException(
+        "Only the board owner can perform this action",
+      );
     }
 
     return true;
