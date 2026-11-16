@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useParams, useSearchParams } from "react-router-
 import { AppHeader } from "../../components/AppHeader";
 import { Icon } from "../../components/Icon";
 import { NewTaskDialog } from "../../components/NewTaskDialog";
+import { NotFoundPanel } from "../../components/NotFoundPanel";
 import { TaskDialog } from "../../components/TaskDialog";
 import { useBoard } from "../../hooks/useBoard";
 import type { BoardContext } from "../../hooks/useBoard";
@@ -20,6 +21,7 @@ export function BoardLayout() {
     canManageTask,
     loading,
     loadError,
+    notFound,
     actionError,
     add,
     remove,
@@ -35,6 +37,8 @@ export function BoardLayout() {
     changeRole,
     removeMember,
     setAllowEditOthers,
+    renameBoard,
+    deleteBoard,
     saveSprint,
     setSprintStatus,
     deleteSprint,
@@ -94,6 +98,8 @@ export function BoardLayout() {
         changeRole,
         removeMember,
         setAllowEditOthers,
+        renameBoard,
+        deleteBoard,
         sprints,
         saveSprint,
         setSprintStatus,
@@ -112,6 +118,7 @@ export function BoardLayout() {
           <NavLink to={`/boards/${boardId}/sprints`}>Sprints</NavLink>
           <NavLink to={`/boards/${boardId}/git`}>Git</NavLink>
           <NavLink to={`/boards/${boardId}/members`}>Members</NavLink>
+          {isOwner && <NavLink to={`/boards/${boardId}/settings`}>Settings</NavLink>}
         </nav>
         <div className="header-spacer" />
         <label className="search">
@@ -145,7 +152,15 @@ export function BoardLayout() {
         </Link>
 
         {loading && <p className="muted">Loading…</p>}
-        {loadError && (
+        {notFound && (
+          <NotFoundPanel
+            title="Board not found"
+            text="It may have been deleted, or you are not a member of it."
+            actionLabel="Back to your boards"
+            to="/"
+          />
+        )}
+        {loadError && !notFound && (
           <p className="form-error" role="alert">
             {loadError}
           </p>

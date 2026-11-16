@@ -1,7 +1,8 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router-dom";
 import { GuestOnly, RequireAuth } from "./auth/routes";
 import { BoardsPage } from "./pages/BoardsPage";
 import { LoginPage } from "./pages/LoginPage";
+import { NotFoundPage } from "./pages/NotFoundPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { BoardLayout } from "./pages/board/BoardLayout";
@@ -9,6 +10,7 @@ import { GitView } from "./pages/board/GitView";
 import { KanbanView } from "./pages/board/KanbanView";
 import { ListView } from "./pages/board/ListView";
 import { MembersView } from "./pages/board/MembersView";
+import { SettingsView } from "./pages/board/SettingsView";
 import { SprintsView } from "./pages/board/SprintsView";
 
 export function App() {
@@ -27,9 +29,10 @@ export function App() {
           <Route path="sprints" element={<SprintsView />} />
           <Route path="git" element={<GitView />} />
           <Route path="members" element={<MembersView />} />
+          <Route path="settings" element={<SettingsView />} />
         </Route>
       </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }

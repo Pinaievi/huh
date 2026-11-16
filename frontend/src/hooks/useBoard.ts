@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import {
   addMemberByEmail,
+  deleteBoard as deleteBoardApi,
   getBoard,
   listMembers,
   removeMember as removeMemberApi,
@@ -51,6 +52,8 @@ export interface BoardContext {
   changeRole(member: Member, role: Member["role"]): Promise<void>;
   removeMember(member: Member): Promise<boolean>;
   setAllowEditOthers(value: boolean): Promise<void>;
+  renameBoard(name: string): Promise<string | null>;
+  deleteBoard(): Promise<string | null>;
   sprints: Sprint[];
   saveSprint(sprint: Sprint | null, input: SprintInput): Promise<string | null>;
   setSprintStatus(sprint: Sprint, status: SprintStatus): Promise<void>;
@@ -71,12 +74,14 @@ export function useBoard(boardId: number) {
   const [sprints, setSprints] = useState<Sprint[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const isOwner = members.some((m) => m.userId === user?.id && m.role === "OWNER");
 
   const load = useCallback(async () => {
     if (!Number.isInteger(boardId)) {
       setLoadError("Board not found");
+      setNotFound(true);
       setLoading(false);
       return;
     }
@@ -94,6 +99,7 @@ export function useBoard(boardId: number) {
       setMembers(memberData);
       setSprints(sprintData);
     } catch (e) {
+      setNotFound(e instanceof ApiError && e.status === 404);
       setLoadError(errorText(e, "Could not load the board."));
     } finally {
       setLoading(false);
@@ -352,6 +358,27 @@ export function useBoard(boardId: number) {
     [boardId],
   );
 
+  const renameBoard = useCallback(
+    async (name: string): Promise<string | null> => {
+      try {
+        setBoard(await updateBoard(boardId, { name }));
+        return null;
+      } catch (e) {
+        return errorText(e, "Could not rename the board.");
+      }
+    },
+    [boardId],
+  );
+
+  const deleteBoard = useCallback(async (): Promise<string | null> => {
+    try {
+      await deleteBoardApi(boardId);
+      return null;
+    } catch (e) {
+      return errorText(e, "Could not delete the board.");
+    }
+  }, [boardId]);
+
   const saveSprint = useCallback(
     async (sprint: Sprint | null, input: SprintInput): Promise<string | null> => {
       try {
@@ -419,6 +446,7 @@ export function useBoard(boardId: number) {
     canManageTask,
     loading,
     loadError,
+    notFound,
     actionError,
     add,
     remove,
@@ -434,6 +462,8 @@ export function useBoard(boardId: number) {
     changeRole,
     removeMember,
     setAllowEditOthers,
+    renameBoard,
+    deleteBoard,
     saveSprint,
     setSprintStatus,
     deleteSprint,
