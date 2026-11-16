@@ -60,6 +60,7 @@ export class TaskService {
     );
 
     return this.prismaService.$transaction(async (transaction) => {
+      await transaction.$queryRaw`SELECT pg_advisory_xact_lock(1, ${dto.columnId})`;
       const count = await transaction.task.count({
         where: { boardId, columnId: dto.columnId },
       });
@@ -83,12 +84,19 @@ export class TaskService {
         data: { position: { decrement: offset - 1 } },
       });
 
+      const targetColumnKind = await transaction.boardColumn.findUniqueOrThrow({
+        where: { id: dto.columnId },
+        select: { kind: true },
+      });
+
       return transaction.task.create({
         data: {
           boardId,
           creatorId: userId,
           ...dto,
           position,
+          completedAt:
+            targetColumnKind.kind === BoardColumnKind.DONE ? new Date() : null,
         },
         select: taskSelect,
       });
@@ -134,6 +142,10 @@ export class TaskService {
     return this.prismaService.$transaction(async (transaction) => {
       const targetColumnKind = await this.getColumnKind(targetColumnId);
       const changingColumn = targetColumnId !== task.columnId;
+      await transaction.$queryRaw`SELECT pg_advisory_xact_lock(1, ${task.columnId})`;
+      if (changingColumn) {
+        await transaction.$queryRaw`SELECT pg_advisory_xact_lock(1, ${targetColumnId})`;
+      }
       const count = await transaction.task.count({
         where: { boardId, columnId: targetColumnId },
       });
@@ -142,7 +154,7 @@ export class TaskService {
         ? Math.min(requestedPosition ?? count, count)
         : Math.min(requestedPosition ?? task.position, count - 1);
       const offset = count + task.id + 1_000_000;
-      const temporaryPosition = offset;
+      const temporaryPosition = -task.id;
 
       if (changingColumn || targetPosition !== task.position) {
         await transaction.task.update({
@@ -400,6 +412,24 @@ export class TaskService {
       });
       if (!parent) {
         throw new NotFoundException("Parent task not found");
+      }
+
+      let ancestorId: number | null = parent.id;
+      const visited = new Set<number>();
+      while (ancestorId !== null) {
+        if (ancestorId === currentTaskId) {
+          throw new ConflictException("Task hierarchy cannot contain a cycle");
+        }
+        if (visited.has(ancestorId)) {
+          throw new ConflictException("Task hierarchy cannot contain a cycle");
+        }
+        visited.add(ancestorId);
+        const ancestor: { parentTaskId: number | null } | null =
+          await this.prismaService.task.findUnique({
+            where: { id: ancestorId },
+            select: { parentTaskId: true },
+          });
+        ancestorId = ancestor?.parentTaskId ?? null;
       }
     }
   }

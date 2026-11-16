@@ -84,9 +84,25 @@ model User {
   createdTasks   Task[]         @relation("TaskCreator")
   taskAssignees  TaskAssignee[]
   notifications  Notification[]
+  telegramLinkTokens TelegramLinkToken[]
   authoredCommits GitCommit[]
 
   @@map("users")
+}
+
+model TelegramLinkToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt, usedAt])
+  @@map("telegram_link_tokens")
 }
 
 /// Один рядок = одна сесія (пристрій). Вихід = видалення рядка

@@ -4,13 +4,13 @@ import {
   Delete,
   Get,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
   UseGuards,
 } from "@nestjs/common";
 import { ZodValidationPipe } from "nestjs-zod";
 import { User } from "src/shared/decorators/user.decorator";
+import { ParseInt32Pipe } from "src/shared/pipes/parse-int32.pipe";
 import { BoardMemberGuard } from "src/shared/guards/board-member.guard";
 import { BoardOwnerGuard } from "src/shared/guards/board-owner.guard";
 import { CreateTaskDto, createTaskSchema } from "../dto/create-task.dto";
@@ -28,7 +28,7 @@ export class TaskController {
 
   @Post()
   create(
-    @Param("boardId", ParseIntPipe) boardId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
     @User("id") userId: number,
     @Body(new ZodValidationPipe(createTaskSchema)) dto: CreateTaskDto,
   ) {
@@ -37,7 +37,7 @@ export class TaskController {
 
   @Get()
   findAll(
-    @Param("boardId", ParseIntPipe) boardId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
     @User("id") userId: number,
   ) {
     return this.taskService.findAll(boardId, userId);
@@ -45,8 +45,8 @@ export class TaskController {
 
   @Get(":taskId")
   findOne(
-    @Param("boardId", ParseIntPipe) boardId: number,
-    @Param("taskId", ParseIntPipe) taskId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
+    @Param("taskId", ParseInt32Pipe) taskId: number,
     @User("id") userId: number,
   ) {
     return this.taskService.findOne(boardId, taskId, userId);
@@ -54,8 +54,8 @@ export class TaskController {
 
   @Patch(":taskId")
   update(
-    @Param("boardId", ParseIntPipe) boardId: number,
-    @Param("taskId", ParseIntPipe) taskId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
+    @Param("taskId", ParseInt32Pipe) taskId: number,
     @User("id") userId: number,
     @Body(new ZodValidationPipe(updateTaskSchema)) dto: UpdateTaskDto,
   ) {
@@ -65,16 +65,16 @@ export class TaskController {
   @Delete(":taskId")
   @UseGuards(BoardOwnerGuard)
   delete(
-    @Param("boardId", ParseIntPipe) boardId: number,
-    @Param("taskId", ParseIntPipe) taskId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
+    @Param("taskId", ParseInt32Pipe) taskId: number,
   ) {
     return this.taskService.delete(boardId, taskId);
   }
 
   @Post(":taskId/assignments")
   assign(
-    @Param("boardId", ParseIntPipe) boardId: number,
-    @Param("taskId", ParseIntPipe) taskId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
+    @Param("taskId", ParseInt32Pipe) taskId: number,
     @User("id") actorId: number,
     @Body(new ZodValidationPipe(createAssignmentSchema))
     dto: CreateAssignmentDto,
@@ -84,9 +84,9 @@ export class TaskController {
 
   @Delete(":taskId/assignments/:assignmentId")
   unassign(
-    @Param("boardId", ParseIntPipe) boardId: number,
-    @Param("taskId", ParseIntPipe) taskId: number,
-    @Param("assignmentId", ParseIntPipe) assignmentId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
+    @Param("taskId", ParseInt32Pipe) taskId: number,
+    @Param("assignmentId", ParseInt32Pipe) assignmentId: number,
     @User("id") userId: number,
   ) {
     return this.taskService.unassign(boardId, taskId, assignmentId, userId);

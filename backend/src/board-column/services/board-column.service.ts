@@ -25,6 +25,7 @@ export class BoardColumnService {
 
   async create(boardId: number, dto: CreateBoardColumnDto) {
     return this.prismaService.$transaction(async (transaction) => {
+      await transaction.$queryRaw`SELECT pg_advisory_xact_lock(2, ${boardId})`;
       const count = await transaction.boardColumn.count({ where: { boardId } });
       const position = Math.min(dto.position ?? count, count);
       const offset = count + 1_000_000;

@@ -4,7 +4,6 @@ import {
   Delete,
   Get,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
   UseGuards,
@@ -12,6 +11,7 @@ import {
 import { ZodValidationPipe } from "nestjs-zod";
 import { BoardMemberGuard } from "src/shared/guards/board-member.guard";
 import { BoardOwnerGuard } from "src/shared/guards/board-owner.guard";
+import { ParseInt32Pipe } from "src/shared/pipes/parse-int32.pipe";
 import { CreateSprintDto, createSprintSchema } from "../dto/create-sprint.dto";
 import { UpdateSprintDto, updateSprintSchema } from "../dto/update-sprint.dto";
 import { SprintService } from "../services/sprint.service";
@@ -24,21 +24,21 @@ export class SprintController {
   @Post()
   @UseGuards(BoardOwnerGuard)
   create(
-    @Param("boardId", ParseIntPipe) boardId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
     @Body(new ZodValidationPipe(createSprintSchema)) dto: CreateSprintDto,
   ) {
     return this.sprintService.create(boardId, dto);
   }
 
   @Get()
-  findAll(@Param("boardId", ParseIntPipe) boardId: number) {
+  findAll(@Param("boardId", ParseInt32Pipe) boardId: number) {
     return this.sprintService.findAll(boardId);
   }
 
   @Get(":sprintId")
   findOne(
-    @Param("boardId", ParseIntPipe) boardId: number,
-    @Param("sprintId", ParseIntPipe) sprintId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
+    @Param("sprintId", ParseInt32Pipe) sprintId: number,
   ) {
     return this.sprintService.findOne(boardId, sprintId);
   }
@@ -46,8 +46,8 @@ export class SprintController {
   @Patch(":sprintId")
   @UseGuards(BoardOwnerGuard)
   update(
-    @Param("boardId", ParseIntPipe) boardId: number,
-    @Param("sprintId", ParseIntPipe) sprintId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
+    @Param("sprintId", ParseInt32Pipe) sprintId: number,
     @Body(new ZodValidationPipe(updateSprintSchema)) dto: UpdateSprintDto,
   ) {
     return this.sprintService.update(boardId, sprintId, dto);
@@ -56,8 +56,8 @@ export class SprintController {
   @Delete(":sprintId")
   @UseGuards(BoardOwnerGuard)
   delete(
-    @Param("boardId", ParseIntPipe) boardId: number,
-    @Param("sprintId", ParseIntPipe) sprintId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
+    @Param("sprintId", ParseInt32Pipe) sprintId: number,
   ) {
     return this.sprintService.delete(boardId, sprintId);
   }

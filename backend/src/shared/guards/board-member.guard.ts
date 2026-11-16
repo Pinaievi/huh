@@ -19,7 +19,14 @@ export class BoardMemberGuard implements CanActivate {
     const boardId = Number(request.params.boardId);
     const userId = Number(request.user?.sub);
 
-    if (!Number.isInteger(boardId) || !Number.isInteger(userId)) {
+    if (
+      !Number.isSafeInteger(boardId) ||
+      boardId < -2147483648 ||
+      boardId > 2147483647 ||
+      !Number.isSafeInteger(userId) ||
+      userId < -2147483648 ||
+      userId > 2147483647
+    ) {
       throw new ForbiddenException("Invalid board or user");
     }
 

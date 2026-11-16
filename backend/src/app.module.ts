@@ -4,7 +4,7 @@ import { ConfigModule } from "@nestjs/config";
 import { ScheduleModule } from "@nestjs/schedule";
 import { ZodValidationPipe } from "nestjs-zod";
 
-import { AppConfig, DbConfig } from "./config.js";
+import { AppConfig, DbConfig, RedisConfig, TelegramConfig } from "./config.js";
 import { AuthModule } from "./auth/auth.module.js";
 import { HealthModule } from "./health/health.module.js";
 import { AuthGuard } from "./shared/guards/auth.guard.js";
@@ -15,6 +15,7 @@ import { SprintModule } from "./sprint/sprint.module.js";
 import { TaskModule } from "./task/task.module.js";
 import { DatabaseModule } from "./database/database.module.js";
 import { GithubModule } from "./github/github.module.js";
+import { NotificationModule } from "./notification/notification.module.js";
 
 @Module({
   imports: [
@@ -30,11 +31,14 @@ import { GithubModule } from "./github/github.module.js";
     SprintModule,
     TaskModule,
     GithubModule,
+    NotificationModule,
     HealthModule,
   ],
   providers: [
     AppConfig,
     DbConfig,
+    RedisConfig,
+    TelegramConfig,
     {
       provide: APP_PIPE,
       useClass: ZodValidationPipe,

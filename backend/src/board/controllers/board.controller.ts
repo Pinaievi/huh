@@ -4,13 +4,13 @@ import {
   Delete,
   Get,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
   UseGuards,
 } from "@nestjs/common";
 import { ZodValidationPipe } from "nestjs-zod";
 import { User } from "src/shared/decorators/user.decorator";
+import { ParseInt32Pipe } from "src/shared/pipes/parse-int32.pipe";
 import { BoardOwnerGuard } from "src/shared/guards/board-owner.guard";
 import { CreateBoardDto, createBoardSchema } from "../dto/create-board.dto";
 import { UpdateBoardDto, updateBoardSchema } from "../dto/update-board.dto";
@@ -35,7 +35,7 @@ export class BoardController {
 
   @Get(":boardId")
   findOne(
-    @Param("boardId", ParseIntPipe) boardId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
     @User("id") userId: number,
   ) {
     return this.boardService.findOne(boardId, userId);
@@ -44,7 +44,7 @@ export class BoardController {
   @Patch(":boardId")
   @UseGuards(BoardOwnerGuard)
   update(
-    @Param("boardId", ParseIntPipe) boardId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
     @Body(new ZodValidationPipe(updateBoardSchema)) dto: UpdateBoardDto,
   ) {
     return this.boardService.update(boardId, dto);
@@ -52,7 +52,7 @@ export class BoardController {
 
   @Delete(":boardId")
   @UseGuards(BoardOwnerGuard)
-  delete(@Param("boardId", ParseIntPipe) boardId: number) {
+  delete(@Param("boardId", ParseInt32Pipe) boardId: number) {
     return this.boardService.delete(boardId);
   }
 }
