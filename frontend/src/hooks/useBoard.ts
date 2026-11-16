@@ -37,6 +37,7 @@ export interface BoardContext {
   canManageTask(task: Task): boolean;
   remove(task: Task): Promise<void>;
   move(taskId: number, columnId: number, position: number): Promise<void>;
+  assignSprint(task: Task, sprintId: number | null): Promise<void>;
   openTask(taskId: number): void;
   canManageColumns: boolean;
   addColumn(name: string): Promise<boolean>;
@@ -175,6 +176,27 @@ export function useBoard(boardId: number) {
       }
     },
     [boardId],
+  );
+
+  const assignSprint = useCallback(
+    async (task: Task, sprintId: number | null) => {
+      if (task.sprintId === sprintId) return;
+      const previous = tasks;
+      setActionError(null);
+      setTasks(previous.map((item) => (item.id === task.id ? { ...item, sprintId } : item)));
+      try {
+        await updateTask(boardId, task.id, { sprintId });
+      } catch (e) {
+        setActionError(errorText(e, "Could not change the sprint."));
+      }
+      try {
+        setTasks(await listTasks(boardId));
+      } catch {
+        setTasks(previous);
+        setActionError("Could not refresh the board.");
+      }
+    },
+    [boardId, tasks],
   );
 
   const refreshColumns = useCallback(async () => {
@@ -401,6 +423,7 @@ export function useBoard(boardId: number) {
     add,
     remove,
     move,
+    assignSprint,
     saveTask,
     addColumn,
     renameColumn,

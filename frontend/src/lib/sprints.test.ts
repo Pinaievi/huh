@@ -8,9 +8,11 @@ import {
   daysLeft,
   formatDateRange,
   fromDateInput,
+  pickerOrder,
   resultLabel,
   sortNewestFirst,
   sortOldestFirst,
+  sprintOptionLabel,
   sprintStats,
   toDateInput,
 } from "./sprints";
@@ -140,5 +142,33 @@ describe("chart helpers", () => {
     expect(barHeight(0, 100, 150)).toBe(0);
     expect(barHeight(1, 1000, 150)).toBe(2);
     expect(barHeight(5, 0, 150)).toBe(0);
+  });
+});
+
+describe("sprint picker", () => {
+  const sp = (id: number, name: string, status: Sprint["status"], startDate: string | null): Sprint => ({
+    id,
+    name,
+    status,
+    startDate,
+    endDate: null,
+  });
+  const list = [
+    sp(1, "Sprint 1", "COMPLETED", "2026-09-01T00:00:00.000Z"),
+    sp(2, "Sprint 2", "COMPLETED", "2026-10-01T00:00:00.000Z"),
+    sp(3, "Sprint 3", "ACTIVE", "2026-11-01T00:00:00.000Z"),
+    sp(5, "Sprint 5", "PLANNED", "2026-12-15T00:00:00.000Z"),
+    sp(4, "Sprint 4", "PLANNED", "2026-12-01T00:00:00.000Z"),
+  ];
+
+  it("lists active first, then planned oldest first, then completed newest first", () => {
+    expect(pickerOrder(list).map((s) => s.id)).toEqual([3, 4, 5, 2, 1]);
+  });
+
+  it("labels running and finished sprints", () => {
+    expect(sprintOptionLabel(list[2] as Sprint)).toBe("Sprint 3 · active");
+    expect(sprintOptionLabel(list[0] as Sprint)).toBe("Sprint 1 · completed");
+    expect(sprintOptionLabel(list[3] as Sprint)).toBe("Sprint 5");
+    expect(sprintOptionLabel({ ...(list[3] as Sprint), name: null })).toBe("Sprint 5");
   });
 });

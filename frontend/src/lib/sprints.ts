@@ -108,3 +108,18 @@ export function barHeight(value: number, max: number, full: number): number {
   if (value <= 0 || max <= 0) return 0;
   return Math.max(2, Math.round((value / max) * full));
 }
+
+/** Sprints in the order a picker should list them: active first, then planned, then completed. */
+export const pickerOrder = (sprints: Sprint[]): Sprint[] => [
+  ...sortNewestFirst(sprints.filter((s) => s.status === "ACTIVE")),
+  ...sortOldestFirst(sprints.filter((s) => s.status === "PLANNED")),
+  ...sortNewestFirst(sprints.filter((s) => s.status === "COMPLETED")),
+];
+
+/** Name plus a hint for sprints that are running or already over. */
+export const sprintOptionLabel = (sprint: Sprint): string => {
+  const name = sprintName(sprint);
+  if (sprint.status === "ACTIVE") return `${name} · active`;
+  if (sprint.status === "COMPLETED") return `${name} · completed`;
+  return name;
+};

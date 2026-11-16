@@ -5,6 +5,7 @@ import type { Sprint } from "../api/sprints";
 import type { Column, Task, TaskChanges } from "../api/tasks";
 import { errorText } from "../hooks/useBoard";
 import { columnTone, toneStyle, userTone } from "../lib/tone";
+import { pickerOrder, sprintOptionLabel } from "../lib/sprints";
 import { Icon } from "./Icon";
 import { TaskCommits } from "./TaskCommits";
 import { formatEstimate, hoursInputToMinutes, minutesToHoursInput } from "../lib/estimate";
@@ -101,8 +102,8 @@ export function TaskDialog({
     if (description.trim() !== (task.description ?? "").trim()) {
       changes.description = description.trim() === "" ? null : description.trim();
     }
-    if (isOwner) {
-      if (minutes !== task.estimateMinutes) changes.estimateMinutes = minutes;
+    if (isOwner && minutes !== task.estimateMinutes) changes.estimateMinutes = minutes;
+    if (canEdit) {
       const newSprint = sprintValue === "" ? null : Number(sprintValue);
       if (newSprint !== task.sprintId) changes.sprintId = newSprint;
     }
@@ -250,16 +251,16 @@ export function TaskDialog({
 
             <div>
               <div className="side-label">Sprint</div>
-              {editing && isOwner ? (
+              {editing && canEdit ? (
                 <select
                   aria-label="Sprint"
                   value={sprintValue}
                   onChange={(e) => setSprintValue(e.target.value)}
                 >
                   <option value="">No sprint</option>
-                  {sprints.map((s) => (
+                  {pickerOrder(sprints).map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.name ?? `Sprint ${s.id}`}
+                      {sprintOptionLabel(s)}
                     </option>
                   ))}
                 </select>

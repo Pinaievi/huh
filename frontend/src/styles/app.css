@@ -2130,3 +2130,43 @@
     padding: 16px;
   }
 }
+
+/* Sprint picker in the list view */
+
+.task-sprint {
+  max-width: 200px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background-color 150ms var(--ease),
+    border-color 150ms var(--ease),
+    color 150ms var(--ease);
+}
+
+.task-sprint:hover,
+.task-sprint:focus-visible {
+  background: var(--sunken);
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.task-sprint option {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.task-sprint-text {
+  padding: 0 9px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.task-sprint-text.muted {
+  color: var(--text-3);
+}
