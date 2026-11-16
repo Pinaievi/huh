@@ -102,6 +102,8 @@ Authentication is cookie-based:
 | Sprints | `POST/GET /api/boards/:boardId/sprints`, `GET/PATCH/DELETE /api/boards/:boardId/sprints/:sprintId` |
 | Tasks | `POST/GET /api/boards/:boardId/tasks`, `GET/PATCH/DELETE /api/boards/:boardId/tasks/:taskId` |
 | Assignments | `POST /api/boards/:boardId/tasks/:taskId/assignments`, `DELETE /api/boards/:boardId/tasks/:taskId/assignments/:assignmentId` |
+| Notifications | `GET/PATCH /api/notifications`, `GET /api/notifications/:notificationId`, `POST/GET /api/notifications/telegram/link`, `GET /api/notifications/telegram/status` |
+| Telegram | `POST /api/telegram/webhook` |
 | Health | `GET /api/health/live`, `GET /api/health/ready` |
 
 Board, column and sprint management mutations require the board owner.

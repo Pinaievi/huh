@@ -39,6 +39,8 @@ export class CommitIngestService {
 
     let maxCommittedAt: Date | null = null;
     for (const commit of usable) {
+      const message =
+        commit.message?.replaceAll(String.fromCharCode(0), "") ?? null;
       const authorUserId = commit.authorEmail
         ? (userIdByEmail.get(commit.authorEmail.toLowerCase()) ?? null)
         : null;
@@ -49,13 +51,13 @@ export class CommitIngestService {
         create: {
           repositoryId,
           sha: commit.sha,
-          message: commit.message,
+          message,
           authorName: commit.authorName,
           authorUserId,
           committedAt: commit.committedAt,
         },
         update: {
-          message: commit.message,
+          message,
           authorName: commit.authorName,
           ...(authorUserId !== null ? { authorUserId } : {}),
           ...(commit.committedAt ? { committedAt: commit.committedAt } : {}),
@@ -63,7 +65,7 @@ export class CommitIngestService {
         select: { id: true },
       });
 
-      for (const taskId of extractTaskIds(commit.message)) {
+      for (const taskId of extractTaskIds(message)) {
         if (!taskIds.has(taskId)) {
           continue;
         }

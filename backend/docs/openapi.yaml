@@ -19,6 +19,7 @@ tags:
   - name: tasks
   - name: repositories
   - name: commits
+  - name: notifications
   - name: health
 
 paths:
@@ -1046,6 +1047,101 @@ paths:
               schema:
                 $ref: '#/components/schemas/ReadinessError'
 
+  /api/notifications:
+    get:
+      tags: [notifications]
+      summary: List web notifications for the current user
+      operationId: listNotifications
+      responses:
+        '200':
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Notification'
+  /api/notifications/telegram/link:
+    post:
+      tags: [notifications]
+      summary: Create a one-hour Telegram linking code
+      operationId: createTelegramLink
+      responses:
+        '201':
+          description: Telegram linking code
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelegramLinkCode'
+  /api/notifications/telegram/status:
+    get:
+      tags: [notifications]
+      summary: Get Telegram connection status
+      operationId: getTelegramStatus
+      responses:
+        '200':
+          description: Telegram connection status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelegramStatus'
+  /api/notifications/{notificationId}:
+    get:
+      tags: [notifications]
+      summary: Get one web notification
+      operationId: getNotification
+      parameters:
+        - $ref: '#/components/parameters/NotificationId'
+      responses:
+        '200':
+          description: Notification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '404':
+          description: Notification not found
+  /api/notifications/read:
+    patch:
+      tags: [notifications]
+      summary: Mark all web notifications as read
+      operationId: markAllNotificationsRead
+      responses:
+        '200':
+          description: Number of updated notifications
+  /api/notifications/{notificationId}/read:
+    patch:
+      tags: [notifications]
+      summary: Mark one web notification as read
+      operationId: markNotificationRead
+      parameters:
+        - $ref: '#/components/parameters/NotificationId'
+      responses:
+        '200':
+          description: Updated notification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '404':
+          description: Notification not found
+  /api/telegram/webhook:
+    post:
+      tags: [notifications]
+      summary: Receive Telegram bot updates
+      operationId: telegramWebhook
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Update accepted
+
 components:
   securitySchemes:
     accessCookie:
@@ -1110,6 +1206,13 @@ components:
         minimum: 1
     CommitId:
       name: commitId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    NotificationId:
+      name: notificationId
       in: path
       required: true
       schema:
@@ -1697,6 +1800,51 @@ components:
     NotificationChannel:
       type: string
       enum: [WEB, TELEGRAM]
+    Notification:
+      type: object
+      required: [id, type, payload, channel, status, readAt, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+          nullable: true
+          enum: [TASK_CHANGED, SPRINT_FINISHED]
+        payload:
+          nullable: true
+        channel:
+          $ref: '#/components/schemas/NotificationChannel'
+        status:
+          type: string
+          enum: [PENDING, DELIVERED, FAILED]
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    TelegramLinkCode:
+      type: object
+      required: [code, expiresAt]
+      properties:
+        code:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+    TelegramStatus:
+      type: object
+      required: [connected, telegramChatId]
+      properties:
+        connected:
+          type: boolean
+        telegramChatId:
+          type: string
+          nullable: true
     BoardColumnKind:
       type: string
       enum: [BACKLOG, IN_PROGRESS, DONE, CUSTOM]
