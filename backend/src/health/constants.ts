@@ -8,6 +8,6 @@
  *        Example: Database unreachable, required auth service down
  */
 export const severityLevel = {
-  WARN: 'warn',
-  ERROR: 'error',
+  WARN: "warn",
+  ERROR: "error",
 } as const;

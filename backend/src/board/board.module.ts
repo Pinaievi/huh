@@ -9,10 +9,6 @@ import { MembershipService } from "./services/membership.service.js";
 @Module({
   imports: [DatabaseModule],
   controllers: [BoardController, MembershipController],
-  providers: [
-    BoardService,
-    MembershipService,
-    BoardOwnerGuard,
-  ],
+  providers: [BoardService, MembershipService, BoardOwnerGuard],
 })
 export class BoardModule {}

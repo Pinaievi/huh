@@ -5,6 +5,7 @@ interface AuthCardProps {
   title: string;
   subtitle: string;
   error: string | null;
+  notice?: string | null;
   submitLabel: string;
   submitting: boolean;
   onSubmit(): void;
@@ -16,6 +17,7 @@ export function AuthCard({
   title,
   subtitle,
   error,
+  notice,
   submitLabel,
   submitting,
   onSubmit,
@@ -40,6 +42,12 @@ export function AuthCard({
             <h1 className="auth-title">{title}</h1>
             <p className="subtitle">{subtitle}</p>
           </div>
+
+          {notice && !error && (
+            <p className="form-notice" role="status">
+              {notice}
+            </p>
+          )}
 
           {error && (
             <p className="form-error" role="alert">

@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import * as authApi from "../api/auth";
-import type { User } from "../api/auth";
-import { ApiError } from "../api/client";
+import type { ProfileChanges, User } from "../api/auth";
+import { ApiError, setSessionExpiredHandler } from "../api/client";
 
 type Status = "loading" | "authenticated" | "anonymous";
 
@@ -12,6 +12,13 @@ interface AuthValue {
   login(email: string, password: string): Promise<void>;
   register(username: string, email: string, password: string): Promise<void>;
   logout(): Promise<void>;
+  updateProfile(changes: ProfileChanges): Promise<void>;
+  /** Changing the password ends every session, so this signs the user out. */
+  changePassword(oldPassword: string, newPassword: string): Promise<void>;
+  deleteAccount(): Promise<void>;
+  /** A one-off message for the sign-in page, e.g. after the password changed. */
+  notice: string | null;
+  clearNotice(): void;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -19,6 +26,7 @@ const AuthContext = createContext<AuthValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [status, setStatus] = useState<Status>("loading");
+  const [notice, setNotice] = useState<string | null>(null);
 
   const loadUser = useCallback(async () => {
     try {
@@ -34,6 +42,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void loadUser();
   }, [loadUser]);
+
+  useEffect(() => {
+    setSessionExpiredHandler(() => {
+      setUser(null);
+      setStatus("anonymous");
+    });
+    return () => setSessionExpiredHandler(null);
+  }, []);
 
   const value = useMemo<AuthValue>(
     () => ({
@@ -55,8 +71,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(null);
         setStatus("anonymous");
       },
+      async updateProfile(changes) {
+        setUser(await authApi.updateMe(changes));
+      },
+      async changePassword(oldPassword, newPassword) {
+        await authApi.changePassword(oldPassword, newPassword);
+        setNotice("Your password was changed. Sign in with the new one.");
+        setUser(null);
+        setStatus("anonymous");
+      },
+      async deleteAccount() {
+        await authApi.deleteMe();
+        await authApi.logout().catch(() => undefined);
+        setNotice("Your account was deleted.");
+        setUser(null);
+        setStatus("anonymous");
+      },
+      notice,
+      clearNotice() {
+        setNotice(null);
+      },
     }),
-    [status, user],
+    [status, user, notice],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

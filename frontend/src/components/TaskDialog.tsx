@@ -6,9 +6,11 @@ import type { Column, Task, TaskChanges } from "../api/tasks";
 import { errorText } from "../hooks/useBoard";
 import { columnTone, toneStyle, userTone } from "../lib/tone";
 import { Icon } from "./Icon";
+import { TaskCommits } from "./TaskCommits";
 import { formatEstimate, hoursInputToMinutes, minutesToHoursInput } from "../lib/estimate";
 
 interface TaskDialogProps {
+  boardId: number;
   task: Task;
   columns: Column[];
   allTasks: Task[];
@@ -25,6 +27,7 @@ interface TaskDialogProps {
 const nameOf = (user: { username: string | null; email: string }) => user.username ?? user.email;
 
 export function TaskDialog({
+  boardId,
   task,
   columns,
   allTasks,
@@ -267,7 +270,7 @@ export function TaskDialog({
 
             <div>
               <div className="side-label">Commits</div>
-              <div className="side-value muted small">Not available yet</div>
+              <TaskCommits boardId={boardId} taskId={task.id} canUnlink={canEdit} />
             </div>
 
             <div className="task-dialog-actions">
@@ -300,7 +303,7 @@ export function TaskDialog({
                       Edit
                     </button>
                   ) : (
-                    <p className="muted small">Only the board owner can edit tasks.</p>
+                    <p className="muted small">You can edit only the tasks you created.</p>
                   )}
                 </>
               )}

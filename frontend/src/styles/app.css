@@ -1668,3 +1668,465 @@
 .task-dialog-main h2 {
   font-weight: 600;
 }
+
+/* Git */
+
+.git-token {
+  flex: 1 1 200px;
+}
+
+.git-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 560px;
+  padding: 12px 16px;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease);
+}
+
+.git-row + .git-row {
+  border-top: 1px solid var(--line);
+}
+
+.git-row:hover,
+.git-row[data-selected="true"] {
+  background: var(--raised);
+}
+
+.git-row[data-selected="true"] {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.git-repo-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.git-repo-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.git-repo-meta {
+  margin-top: 2px;
+}
+
+.git-repo-error {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--negative);
+  overflow-wrap: anywhere;
+}
+
+.git-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: default;
+}
+
+.git-actions a.button {
+  text-decoration: none;
+}
+
+.commit-toolbar {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.commit-toolbar .setting {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.commit-notice {
+  margin-bottom: 8px;
+}
+
+.commit-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 560px;
+  padding: 12px 16px;
+}
+
+.commit-row + .commit-row {
+  border-top: 1px solid var(--line);
+}
+
+.commit-sha {
+  flex: 0 0 56px;
+  color: var(--accent);
+}
+
+.commit-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.commit-message {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.commit-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.commit-author-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone, var(--text-3));
+}
+
+.git-more {
+  display: flex;
+  justify-content: center;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.task-commits {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task-commits li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.task-commits .mono {
+  flex: none;
+  color: var(--accent);
+}
+
+.task-commit-message {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.task-commits .member-remove {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+}
+
+@media (max-width: 720px) {
+  .git-row,
+  .commit-row {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .git-repo-main {
+    flex: 1 1 100%;
+  }
+
+  .git-actions {
+    margin-left: auto;
+  }
+
+  .commit-body {
+    flex: 1 1 160px;
+  }
+}
+
+/* Interactive demo board on the sign-in pages */
+
+.preview-card {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition:
+    background-color 150ms var(--ease),
+    border-color 150ms var(--ease),
+    opacity 150ms var(--ease);
+}
+
+.preview-card:hover {
+  background: var(--raised-hover);
+}
+
+.preview-card.dragging,
+.preview-column.dragging {
+  opacity: 0.4;
+}
+
+.preview-card.drop-target {
+  border-color: rgba(8, 240, 255, 0.5);
+  box-shadow: 0 0 0 1px rgba(8, 240, 255, 0.5);
+}
+
+.preview-column {
+  transition:
+    background-color 150ms var(--ease),
+    border-color 150ms var(--ease),
+    opacity 150ms var(--ease);
+}
+
+.preview-column.drop-target {
+  background: #151a26;
+  border-color: rgba(8, 240, 255, 0.4);
+}
+
+.preview-column-head .drag-handle {
+  margin-right: 2px;
+}
+
+.preview-column-ghost {
+  flex: none;
+  width: 220px;
+  box-shadow: var(--shadow-float);
+}
+
+.preview-card.overlay-card {
+  width: 220px;
+}
+
+/* Profile */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.header-user-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px 2px 2px;
+  border-radius: 999px;
+  color: inherit;
+  transition: background-color 150ms var(--ease);
+}
+
+.header-user-link:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.form-notice {
+  padding: 8px 12px;
+  border: 1px solid rgba(76, 195, 138, 0.4);
+  border-radius: var(--radius-md);
+  background: rgba(76, 195, 138, 0.08);
+  color: var(--positive);
+  font-size: 13px;
+}
+
+.profile-layout {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 1;
+  gap: 32px;
+  align-items: flex-start;
+  width: 100%;
+}
+
+.profile-main {
+  flex: 1 1 560px;
+  min-width: 0;
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.profile-card {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+}
+
+.profile-card h2 {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+  color: var(--text);
+}
+
+.profile-card h2 + p {
+  margin-top: 2px;
+}
+
+.profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.profile-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.profile-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.profile-saved {
+  font-size: 13px;
+  color: var(--positive);
+}
+
+.profile-danger {
+  border-color: rgba(229, 72, 77, 0.3);
+}
+
+.button-danger-solid {
+  background: var(--negative);
+  color: #fff;
+}
+
+.button-danger-solid:hover:not(:disabled) {
+  background: #f0595e;
+}
+
+.channel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.channel-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--sunken);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition:
+    border-color 150ms var(--ease),
+    background-color 150ms var(--ease);
+}
+
+.channel-option:hover {
+  background: var(--bg);
+}
+
+.channel-option[data-selected] {
+  border-color: rgba(8, 240, 255, 0.5);
+}
+
+.channel-option input {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+
+.channel-title,
+.channel-text {
+  display: block;
+}
+
+.channel-title {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.channel-text {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.profile-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 24px;
+  text-align: center;
+}
+
+.profile-avatar {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 12px;
+  border-radius: 50%;
+  background: var(--tone, var(--chip));
+  color: #0b0d14;
+  font-size: 24px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.profile-summary-name {
+  max-width: 100%;
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.profile-summary .member-email {
+  max-width: 100%;
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+
+.profile-summary-row {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+}
+
+@media (max-width: 720px) {
+  .profile-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-card {
+    padding: 16px;
+  }
+}

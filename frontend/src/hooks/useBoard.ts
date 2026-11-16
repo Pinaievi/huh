@@ -34,7 +34,7 @@ export interface BoardContext {
   tasks: Task[];
   allTasks: Task[];
   isOwner: boolean;
-  canMove: boolean;
+  canManageTask(task: Task): boolean;
   remove(task: Task): Promise<void>;
   move(taskId: number, columnId: number, position: number): Promise<void>;
   openTask(taskId: number): void;
@@ -141,8 +141,12 @@ export function useBoard(boardId: number) {
         }
         setTasks(await listTasks(boardId));
       } catch (e) {
-        setTasks(previous);
         setActionError(errorText(e, "Could not move the task."));
+        try {
+          setTasks(await listTasks(boardId));
+        } catch {
+          setTasks(previous);
+        }
       }
     },
     [boardId, tasks],
@@ -274,9 +278,6 @@ export function useBoard(boardId: number) {
         await refreshMembers();
         return null;
       } catch (e) {
-        if (e instanceof ApiError && e.status === 400) {
-          return "The server cannot add members by email yet.";
-        }
         return errorText(e, "Could not add the member.");
       }
     },
@@ -379,7 +380,12 @@ export function useBoard(boardId: number) {
     [boardId],
   );
 
-  const canMove = isOwner || board?.allowEditOthers === true;
+  // Mirrors the server: the owner, anyone when "allow edit others" is on, or the task's creator.
+  const canManageTask = useCallback(
+    (task: Task) =>
+      isOwner || board?.allowEditOthers === true || (user !== null && task.creatorId === user.id),
+    [isOwner, board?.allowEditOthers, user],
+  );
 
   return {
     board,
@@ -388,7 +394,7 @@ export function useBoard(boardId: number) {
     members,
     sprints,
     isOwner,
-    canMove,
+    canManageTask,
     loading,
     loadError,
     actionError,

@@ -12,14 +12,8 @@ import {
 import { ZodValidationPipe } from "nestjs-zod";
 import { BoardMemberGuard } from "src/shared/guards/board-member.guard";
 import { BoardOwnerGuard } from "src/shared/guards/board-owner.guard";
-import {
-  CreateSprintDto,
-  createSprintSchema,
-} from "../dto/create-sprint.dto";
-import {
-  UpdateSprintDto,
-  updateSprintSchema,
-} from "../dto/update-sprint.dto";
+import { CreateSprintDto, createSprintSchema } from "../dto/create-sprint.dto";
+import { UpdateSprintDto, updateSprintSchema } from "../dto/update-sprint.dto";
 import { SprintService } from "../services/sprint.service";
 
 @Controller("boards/:boardId/sprints")

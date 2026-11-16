@@ -187,7 +187,7 @@ function TaskCard({ task, canMove, canDelete, onDelete, onOpen }: CardProps) {
 interface ColumnProps {
   column: Column;
   cards: Task[];
-  canMove: boolean;
+  canMoveTask(task: Task): boolean;
   canDelete: boolean;
   onDelete(task: Task): void;
   onOpen(taskId: number): void;
@@ -202,7 +202,7 @@ interface ColumnProps {
 function KanbanColumn({
   column,
   cards,
-  canMove,
+  canMoveTask,
   canDelete,
   onDelete,
   onOpen,
@@ -259,7 +259,7 @@ function KanbanColumn({
         <TaskCard
           key={task.id}
           task={task}
-          canMove={canMove}
+          canMove={canMoveTask(task)}
           canDelete={canDelete}
           onDelete={onDelete}
           onOpen={onOpen}
@@ -277,7 +277,7 @@ export function KanbanView() {
     tasks,
     allTasks,
     isOwner,
-    canMove,
+    canManageTask,
     remove,
     move,
     openTask,
@@ -385,7 +385,7 @@ export function KanbanView() {
               onDeleteColumn={() => void deleteColumn(column)}
               onMoveColumn={(delta) => void moveColumn(column, delta)}
               cards={sortedByPosition(tasks, column.id)}
-              canMove={canMove}
+              canMoveTask={canManageTask}
               canDelete={isOwner}
               onDelete={(task) => void remove(task)}
               onOpen={(taskId) => {
@@ -410,10 +410,10 @@ export function KanbanView() {
         </DragOverlay>
       </DndContext>
 
-      {(!isOwner || !canMove) && (
+      {!isOwner && (
         <p className="muted small">
-          {!isOwner && "Only the board owner can delete tasks. "}
-          {!canMove && "Only the board owner can move tasks."}
+          Only the board owner can delete tasks.
+          {!board.allowEditOthers && " You can move and edit only the tasks you created."}
         </p>
       )}
     </>

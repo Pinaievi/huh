@@ -27,6 +27,13 @@ enum NotificationChannel {
   @@map("notification_channel")
 }
 
+enum GitRepositoryStatus {
+  ACTIVE
+  ERROR
+
+  @@map("git_repository_status")
+}
+
 enum SprintStatus {
   PLANNED
   ACTIVE
@@ -77,7 +84,7 @@ model User {
   createdTasks   Task[]         @relation("TaskCreator")
   taskAssignees  TaskAssignee[]
   notifications  Notification[]
-  authoredCommits TaskCommit[]
+  authoredCommits GitCommit[]
 
   @@map("users")
 }
@@ -245,39 +252,71 @@ model Notification {
 }
 
 model GitRepository {
-  id            Int      @id @default(autoincrement())
-  boardId       Int      @map("board_id")
-  url           String?
-  webhookSecret String?  @map("webhook_secret")
-  createdAt     DateTime @default(now()) @map("created_at")
-  updatedAt     DateTime @updatedAt @map("updated_at")
+  id             Int                 @id @default(autoincrement())
+  boardId        Int                 @map("board_id")
+  url            String
+  owner          String
+  name           String
+  githubRepoId   Int                 @map("github_repo_id")
+  defaultBranch  String?             @map("default_branch")
+  /// AES-256-GCM, не plain text
+  accessTokenEnc String              @map("access_token_enc") @db.Text
+  webhookId      Int?                @map("webhook_id")
+  /// AES-256-GCM, не plain text
+  webhookSecret  String              @map("webhook_secret") @db.Text
+  status         GitRepositoryStatus @default(ACTIVE)
+  /// коміти старіші за цей час не дочитуємо
+  syncedUntil    DateTime            @map("synced_until")
+  nextSyncAt     DateTime            @default(now()) @map("next_sync_at")
+  syncAttempt    Int                 @default(0) @map("sync_attempt")
+  lastSyncError  String?             @map("last_sync_error") @db.Text
+  lastSyncedAt   DateTime?           @map("last_synced_at")
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
 
-  board   Board        @relation(fields: [boardId], references: [id], onDelete: Cascade)
-  commits TaskCommit[]
+  board   Board       @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  commits GitCommit[]
 
+  @@unique([boardId, githubRepoId])
   @@index([boardId])
+  @@index([githubRepoId])
+  @@index([status, nextSyncAt])
   @@map("git_repositories")
 }
 
-model TaskCommit {
+/// один рядок на коміт, навіть якщо задача ще не відома
+model GitCommit {
   id           Int       @id @default(autoincrement())
-  taskId       Int       @map("task_id")
   repositoryId Int       @map("repository_id")
-  /// якщо автора вдалося визначити
-  authorUserId Int?      @map("author_user_id")
-  sha          String?
+  sha          String
   message      String?   @db.Text
   authorName   String?   @map("author_name")
+  /// якщо автора вдалося визначити
+  authorUserId Int?      @map("author_user_id")
   committedAt  DateTime? @map("committed_at")
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
-  task       Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
   repository GitRepository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
   authorUser User?         @relation(fields: [authorUserId], references: [id], onDelete: SetNull)
+  links      TaskCommit[]
 
-  @@unique([repositoryId, sha, taskId])
-  @@index([taskId])
+  @@unique([repositoryId, sha])
   @@index([authorUserId])
+  @@map("git_commits")
+}
+
+/// немає рядка — коміт є, задачі немає
+model TaskCommit {
+  id        Int      @id @default(autoincrement())
+  commitId  Int      @map("commit_id")
+  taskId    Int      @map("task_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  commit GitCommit @relation(fields: [commitId], references: [id], onDelete: Cascade)
+  task   Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([commitId, taskId])
+  @@index([taskId])
   @@map("task_commits")
 }

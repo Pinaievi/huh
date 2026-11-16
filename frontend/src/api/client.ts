@@ -46,6 +46,13 @@ async function send(method: string, path: string, body?: Json): Promise<Response
 
 let refreshing: Promise<boolean> | null = null;
 
+let onSessionExpired: (() => void) | null = null;
+
+/** Called when a request got 401 and the session could not be refreshed. */
+export function setSessionExpiredHandler(handler: (() => void) | null): void {
+  onSessionExpired = handler;
+}
+
 function refreshSession(): Promise<boolean> {
   refreshing ??= send("POST", "/auth/refresh")
     .then((response) => response.ok)
@@ -59,8 +66,12 @@ function refreshSession(): Promise<boolean> {
 export async function api<T = void>(method: string, path: string, body?: Json): Promise<T> {
   let response = await send(method, path, body);
 
-  if (response.status === 401 && !path.startsWith("/auth/") && (await refreshSession())) {
-    response = await send(method, path, body);
+  if (response.status === 401 && !path.startsWith("/auth/")) {
+    if (await refreshSession()) {
+      response = await send(method, path, body);
+    } else {
+      onSessionExpired?.();
+    }
   }
 
   const data = await readBody(response);

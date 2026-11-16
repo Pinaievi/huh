@@ -2,8 +2,8 @@ openapi: 3.1.0
 info:
   title: Huh API
   description: |
-    HTTP API for boards, columns, sprints, tasks, memberships and
-    authentication. Authentication uses httpOnly cookies set by the auth
+    HTTP API for boards, columns, sprints, tasks, memberships, GitHub
+    repositories and authentication. Authentication uses httpOnly cookies set by the auth
     endpoints. Swagger UI is available at `/api/docs` outside production.
   version: 1.0.0
 servers:
@@ -17,6 +17,8 @@ tags:
   - name: columns
   - name: sprints
   - name: tasks
+  - name: repositories
+  - name: commits
   - name: health
 
 paths:
@@ -743,6 +745,273 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/boards/{boardId}/repositories:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+    post:
+      tags: [repositories]
+      summary: Connect a GitHub repository
+      description: |
+        Board owner only. The token is a fine-grained PAT with Contents
+        read and Webhooks read and write on this repository. The token and
+        webhook secret are stored encrypted and are not returned. Configure
+        APP_PUBLIC_URL and a unique TOKEN_ENCRYPTION_KEY before connecting.
+      operationId: createRepository
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRepositoryRequest'
+      responses:
+        '201':
+          description: Repository connected and a push webhook registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GitRepository'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Repository integration configuration is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      tags: [repositories]
+      summary: List repositories connected to a board
+      operationId: listRepositories
+      responses:
+        '200':
+          description: Repositories ordered by creation time
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GitRepository'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/repositories/{repositoryId}:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/RepositoryId'
+    patch:
+      tags: [repositories]
+      summary: Replace the repository access token
+      description: Board owner only. A valid token clears an ERROR status and schedules a sync.
+      operationId: updateRepositoryToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRepositoryRequest'
+      responses:
+        '200':
+          description: Token replaced
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GitRepository'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [repositories]
+      summary: Disconnect a repository and delete its webhook
+      operationId: deleteRepository
+      responses:
+        '200':
+          description: Repository deleted; response body is empty
+        '400':
+          description: GitHub could not be reached, so the repository was kept
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/repositories/{repositoryId}/commits:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/RepositoryId'
+    get:
+      tags: [commits]
+      summary: List commits stored for a repository
+      operationId: listRepositoryCommits
+      parameters:
+        - name: unlinked
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ['true', 'false']
+          description: When true, only commits that are not linked to a task are returned.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+          description: Maximum number of commits to return.
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          description: Number of commits to skip.
+      responses:
+        '200':
+          description: Commits ordered by commit time
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GitCommit'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/tasks/{taskId}/commits:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [commits]
+      summary: List commits linked to a task
+      operationId: listTaskCommits
+      responses:
+        '200':
+          description: Commits ordered by commit time
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GitCommit'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/commits/{commitId}/tasks:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/CommitId'
+    post:
+      tags: [commits]
+      summary: Link a commit to a task on the same board
+      operationId: linkCommit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkCommitRequest'
+      responses:
+        '200':
+          description: Link created or already present
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskCommitLink'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/commits/{commitId}/tasks/{taskId}:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/CommitId'
+      - $ref: '#/components/parameters/TaskId'
+    delete:
+      tags: [commits]
+      summary: Remove a commit link without deleting the commit
+      operationId: unlinkCommit
+      responses:
+        '200':
+          description: Link removed; response body is empty
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/github/webhook:
+    post:
+      tags: [repositories]
+      summary: Receive a GitHub push webhook
+      description: |
+        Public endpoint. The body signature is checked against the repository
+        webhook secret. A push of more than 20 commits is stored from the
+        payload and the rest is pulled by the sync job.
+      operationId: githubWebhook
+      security: []
+      parameters:
+        - name: X-Hub-Signature-256
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-GitHub-Event
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Event accepted
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Signature does not match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /api/health/live:
     get:
       tags: [health]
@@ -827,6 +1096,20 @@ components:
         minimum: 1
     AssignmentId:
       name: assignmentId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    RepositoryId:
+      name: repositoryId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    CommitId:
+      name: commitId
       in: path
       required: true
       schema:
@@ -1023,12 +1306,19 @@ components:
           type: string
           format: email
     CreateMembershipRequest:
-      type: object
-      required: [userId]
-      properties:
-        userId:
-          type: integer
-          minimum: 1
+      oneOf:
+        - type: object
+          required: [userId]
+          properties:
+            userId:
+              type: integer
+              minimum: 1
+        - type: object
+          required: [email]
+          properties:
+            email:
+              type: string
+              format: email
     UpdateMembershipRequest:
       type: object
       required: [role]
@@ -1278,6 +1568,129 @@ components:
           type: integer
         userId:
           type: integer
+    CreateRepositoryRequest:
+      type: object
+      required: [url, accessToken]
+      properties:
+        url:
+          type: string
+          format: uri
+          examples:
+            - https://github.com/owner/repo
+        accessToken:
+          type: string
+          format: password
+          minLength: 1
+    UpdateRepositoryRequest:
+      type: object
+      required: [accessToken]
+      properties:
+        accessToken:
+          type: string
+          format: password
+          minLength: 1
+    GitRepositoryStatus:
+      type: string
+      enum: [ACTIVE, ERROR]
+    GitRepository:
+      type: object
+      required:
+        [id, boardId, url, owner, name, githubRepoId, defaultBranch, webhookId,
+         status, syncedUntil, nextSyncAt, syncAttempt, lastSyncError,
+         lastSyncedAt, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        boardId:
+          type: integer
+        url:
+          type: string
+        owner:
+          type: string
+        name:
+          type: string
+        githubRepoId:
+          type: integer
+        defaultBranch:
+          type: string
+          nullable: true
+        webhookId:
+          type: integer
+          nullable: true
+        status:
+          $ref: '#/components/schemas/GitRepositoryStatus'
+        syncedUntil:
+          type: string
+          format: date-time
+        nextSyncAt:
+          type: string
+          format: date-time
+        syncAttempt:
+          type: integer
+        lastSyncError:
+          type: string
+          nullable: true
+        lastSyncedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    GitCommit:
+      type: object
+      required:
+        [id, repositoryId, sha, message, authorName, authorUserId, committedAt,
+         createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        repositoryId:
+          type: integer
+        sha:
+          type: string
+        message:
+          type: string
+          nullable: true
+        authorName:
+          type: string
+          nullable: true
+        authorUserId:
+          type: integer
+          nullable: true
+        committedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    LinkCommitRequest:
+      type: object
+      required: [taskId]
+      properties:
+        taskId:
+          type: integer
+          minimum: 1
+    TaskCommitLink:
+      type: object
+      required: [id, commitId, taskId, createdAt]
+      properties:
+        id:
+          type: integer
+        commitId:
+          type: integer
+        taskId:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
     BoardRole:
       type: string
       enum: [OWNER, MEMBER]

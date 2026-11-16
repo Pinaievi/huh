@@ -31,6 +31,7 @@ const task = (
 ): Task => ({
   id,
   columnId,
+  creatorId: 1,
   sprintId,
   title: `T${id}`,
   description: null,

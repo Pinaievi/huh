@@ -12,14 +12,8 @@ import {
 import { ZodValidationPipe } from "nestjs-zod";
 import { User } from "src/shared/decorators/user.decorator";
 import { BoardOwnerGuard } from "src/shared/guards/board-owner.guard";
-import {
-  CreateBoardDto,
-  createBoardSchema,
-} from "../dto/create-board.dto";
-import {
-  UpdateBoardDto,
-  updateBoardSchema,
-} from "../dto/update-board.dto";
+import { CreateBoardDto, createBoardSchema } from "../dto/create-board.dto";
+import { UpdateBoardDto, updateBoardSchema } from "../dto/update-board.dto";
 import { BoardService } from "../services/board.service";
 
 @Controller("boards")

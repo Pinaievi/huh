@@ -19,10 +19,12 @@ export function AppHeader({ children }: AppHeaderProps) {
       {children}
       <div className="header-spacer" />
       <div className="header-user">
-        <span className="avatar" aria-hidden="true" style={toneStyle(userTone(user?.id ?? 0))}>
-          {(user?.username ?? user?.email ?? "?").charAt(0).toUpperCase()}
-        </span>
-        <span className="header-user-name">{user?.username ?? user?.email}</span>
+        <Link to="/profile" className="header-user-link" title="Your profile">
+          <span className="avatar" aria-hidden="true" style={toneStyle(userTone(user?.id ?? 0))}>
+            {(user?.username ?? user?.email ?? "?").charAt(0).toUpperCase()}
+          </span>
+          <span className="header-user-name">{user?.username ?? user?.email}</span>
+        </Link>
         <button className="link-button" type="button" onClick={() => void logout()}>
           Sign out
         </button>

@@ -30,11 +30,25 @@ export class MembershipService {
   constructor(private readonly prismaService: PrismaService) {}
 
   async create(boardId: number, dto: CreateMembershipDto) {
+    let userId = dto.userId;
+    if (dto.email !== undefined) {
+      userId = (
+        await this.prismaService.user.findUnique({
+          where: { email: dto.email },
+          select: { id: true },
+        })
+      )?.id;
+    }
+
+    if (userId === undefined) {
+      throw new NotFoundException("User not found");
+    }
+
     try {
       return await this.prismaService.boardMember.create({
         data: {
           boardId,
-          userId: dto.userId,
+          userId,
           role: "MEMBER",
         },
         select: membershipSelect,

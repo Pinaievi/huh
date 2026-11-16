@@ -16,6 +16,7 @@ export interface Assignee {
 export interface Task {
   id: number;
   columnId: number;
+  creatorId: number;
   sprintId: number | null;
   title: string | null;
   description: string | null;

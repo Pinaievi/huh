@@ -27,3 +27,12 @@ export class DbConfig {
     return this.config.getOrThrow<string>("DATABASE_URL");
   }
 }
+
+@Injectable()
+export class GithubConfig {
+  constructor(private readonly config: ConfigService) {}
+
+  get APP_PUBLIC_URL(): string {
+    return this.config.getOrThrow<string>("APP_PUBLIC_URL").replace(/\/$/, "");
+  }
+}

@@ -21,6 +21,10 @@ const backendEnv = {
   JWT_SECRET: "dev-only-secret",
   NODE_ENV: "development",
   PORT: String(BACKEND_PORT),
+  // GitHub integration. Dev-only key (32 zero-ish bytes, base64); GitHub cannot reach localhost,
+  // so set APP_PUBLIC_URL to a tunnel URL if you want to receive real webhooks.
+  TOKEN_ENCRYPTION_KEY: process.env.TOKEN_ENCRYPTION_KEY || Buffer.alloc(32, "synchro-dev").toString("base64"),
+  APP_PUBLIC_URL: process.env.APP_PUBLIC_URL || `http://localhost:${BACKEND_PORT}`,
 };
 
 const children = [];

@@ -2,8 +2,10 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { GuestOnly, RequireAuth } from "./auth/routes";
 import { BoardsPage } from "./pages/BoardsPage";
 import { LoginPage } from "./pages/LoginPage";
+import { ProfilePage } from "./pages/ProfilePage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { BoardLayout } from "./pages/board/BoardLayout";
+import { GitView } from "./pages/board/GitView";
 import { KanbanView } from "./pages/board/KanbanView";
 import { ListView } from "./pages/board/ListView";
 import { MembersView } from "./pages/board/MembersView";
@@ -18,10 +20,12 @@ export function App() {
       </Route>
       <Route element={<RequireAuth />}>
         <Route path="/" element={<BoardsPage />} />
+        <Route path="/profile" element={<ProfilePage />} />
         <Route path="/boards/:boardId" element={<BoardLayout />}>
           <Route index element={<KanbanView />} />
           <Route path="list" element={<ListView />} />
           <Route path="sprints" element={<SprintsView />} />
+          <Route path="git" element={<GitView />} />
           <Route path="members" element={<MembersView />} />
         </Route>
       </Route>

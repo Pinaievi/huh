@@ -6,7 +6,7 @@ import { AuthCard } from "../components/AuthCard";
 import { TextField } from "../components/TextField";
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, notice, clearNotice } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? "/";
@@ -25,6 +25,7 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       await login(email.trim(), password);
+      clearNotice();
       navigate(from, { replace: true });
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not reach the server. Try again.");
@@ -38,6 +39,7 @@ export function LoginPage() {
       title="Sign in"
       subtitle="Continue to your boards"
       error={error}
+      notice={notice}
       submitLabel="Sign in"
       submitting={submitting}
       onSubmit={submit}

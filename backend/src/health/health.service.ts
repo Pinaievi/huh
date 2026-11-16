@@ -2,10 +2,10 @@ import {
   Injectable,
   Logger,
   ServiceUnavailableException,
-} from '@nestjs/common';
-import { HealthCheckService, type HealthCheckResult } from '@nestjs/terminus';
-import { PrismaHealthService } from '../database/health.service.js';
-import type { AppHealthCheckService, HealthStatus } from './types.js';
+} from "@nestjs/common";
+import { HealthCheckService, type HealthCheckResult } from "@nestjs/terminus";
+import { PrismaHealthService } from "../database/health.service.js";
+import type { AppHealthCheckService, HealthStatus } from "./types.js";
 
 @Injectable()
 export class HealthService {
@@ -22,7 +22,7 @@ export class HealthService {
   }
 
   async ready(): Promise<
-    Omit<HealthCheckResult, 'status'> & { status: HealthStatus }
+    Omit<HealthCheckResult, "status"> & { status: HealthStatus }
   > {
     let result;
     try {
@@ -39,16 +39,16 @@ export class HealthService {
       }
     }
 
-    let status: HealthStatus = 'ok';
+    let status: HealthStatus = "ok";
     if (result.error) {
       for (const serviceName of Object.keys(result.error)) {
         const severity = this.services[serviceName]?.errorSeverity;
 
-        if (severity === 'error') {
-          status = 'error';
+        if (severity === "error") {
+          status = "error";
           break;
-        } else if (severity === 'warn') {
-          status = 'warn';
+        } else if (severity === "warn") {
+          status = "warn";
         }
       }
     }
@@ -56,10 +56,10 @@ export class HealthService {
     const res = {
       ...result,
       status,
-      probe: 'readiness',
+      probe: "readiness",
     };
 
-    if (status === 'error') {
+    if (status === "error") {
       // Readiness probe, at normal circumstances, called by container orchestrator or load balancer.
       // While HTTP status code is utilized by infrastructure to manage application lifecycle,
       // we need this log to create alerts from it in Grafana or AWS CloudWatch, etc.
@@ -75,9 +75,9 @@ export class HealthService {
 
   live(): HealthCheckResult {
     const res = {
-      status: 'ok' as const,
+      status: "ok" as const,
       details: {},
-      probe: 'liveness',
+      probe: "liveness",
     };
 
     this.logger.log(res);

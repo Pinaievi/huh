@@ -1,7 +1,7 @@
-import { Module } from '@nestjs/common';
-import { TerminusModule } from '@nestjs/terminus';
-import { PrismaService } from './prisma.service.js';
-import { PrismaHealthService } from './health.service.js';
+import { Module } from "@nestjs/common";
+import { TerminusModule } from "@nestjs/terminus";
+import { PrismaService } from "./prisma.service.js";
+import { PrismaHealthService } from "./health.service.js";
 
 @Module({
   imports: [TerminusModule],

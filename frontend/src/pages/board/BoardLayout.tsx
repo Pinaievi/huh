@@ -17,7 +17,7 @@ export function BoardLayout() {
     members,
     sprints,
     isOwner,
-    canMove,
+    canManageTask,
     loading,
     loadError,
     actionError,
@@ -76,7 +76,7 @@ export function BoardLayout() {
         tasks: visibleTasks,
         allTasks: tasks,
         isOwner,
-        canMove,
+        canManageTask,
         remove,
         move,
         openTask,
@@ -108,9 +108,7 @@ export function BoardLayout() {
           </NavLink>
           <NavLink to={`/boards/${boardId}/list`}>List</NavLink>
           <NavLink to={`/boards/${boardId}/sprints`}>Sprints</NavLink>
-          <span className="nav-disabled" aria-disabled="true" title="Coming soon">
-            Git
-          </span>
+          <NavLink to={`/boards/${boardId}/git`}>Git</NavLink>
           <NavLink to={`/boards/${boardId}/members`}>Members</NavLink>
         </nav>
         <div className="header-spacer" />
@@ -166,14 +164,15 @@ export function BoardLayout() {
       {openTaskData && (
         <TaskDialog
           key={openTaskData.id}
+          boardId={boardId}
           task={openTaskData}
           columns={columns}
           allTasks={tasks}
           members={members}
           sprints={sprints}
           isOwner={isOwner}
-          canEdit={isOwner || board?.allowEditOthers === true}
-          canMove={canMove}
+          canEdit={canManageTask(openTaskData)}
+          canMove={canManageTask(openTaskData)}
           onClose={closeTask}
           onSave={saveTask}
           onMove={move}
