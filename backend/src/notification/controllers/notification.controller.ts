@@ -1,12 +1,6 @@
-import {
-  Controller,
-  Get,
-  Param,
-  ParseIntPipe,
-  Patch,
-  Post,
-} from "@nestjs/common";
+import { Controller, Get, Param, Patch, Post } from "@nestjs/common";
 import { User } from "../../shared/decorators/user.decorator.js";
+import { ParseInt32Pipe } from "../../shared/pipes/parse-int32.pipe.js";
 import { TelegramLinkService } from "../services/telegram-link.service.js";
 import { NotificationService } from "../services/notification.service.js";
 
@@ -35,7 +29,7 @@ export class NotificationController {
   @Get(":notificationId")
   findOne(
     @User("id") userId: number,
-    @Param("notificationId", ParseIntPipe) notificationId: number,
+    @Param("notificationId", ParseInt32Pipe) notificationId: number,
   ) {
     return this.notificationService.findOne(userId, notificationId);
   }
@@ -48,7 +42,7 @@ export class NotificationController {
   @Patch(":notificationId/read")
   markAsRead(
     @User("id") userId: number,
-    @Param("notificationId", ParseIntPipe) notificationId: number,
+    @Param("notificationId", ParseInt32Pipe) notificationId: number,
   ) {
     return this.notificationService.markAsRead(userId, notificationId);
   }

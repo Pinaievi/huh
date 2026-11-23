@@ -4,10 +4,25 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { BoardColumnKind, BoardRole, Prisma } from "@prisma/client";
+import {
+  BoardColumnKind,
+  BoardRole,
+  NotificationType,
+  Prisma,
+} from "@prisma/client";
 import { PrismaService } from "src/database/prisma.service";
+import { NotificationService } from "src/notification/services/notification.service";
+import {
+  AdvisoryLockNamespace,
+  lockAdvisory,
+} from "src/shared/utils/advisory-lock";
 import { CreateTaskDto } from "../dto/create-task.dto";
 import { UpdateTaskDto } from "../dto/update-task.dto";
+
+const positionTransactionOptions = {
+  maxWait: 10_000,
+  timeout: 10_000,
+} as const;
 
 const taskSelect = {
   id: true,
@@ -48,7 +63,10 @@ const taskSelect = {
 
 @Injectable()
 export class TaskService {
-  constructor(private readonly prismaService: PrismaService) {}
+  constructor(
+    private readonly prismaService: PrismaService,
+    private readonly notificationService: NotificationService,
+  ) {}
 
   async create(boardId: number, userId: number, dto: CreateTaskDto) {
     await this.ensureMember(boardId, userId);
@@ -60,7 +78,11 @@ export class TaskService {
     );
 
     return this.prismaService.$transaction(async (transaction) => {
-      await transaction.$queryRaw`SELECT pg_advisory_xact_lock(1, ${dto.columnId})`;
+      await lockAdvisory(
+        transaction,
+        AdvisoryLockNamespace.taskPositions,
+        boardId,
+      );
       const count = await transaction.task.count({
         where: { boardId, columnId: dto.columnId },
       });
@@ -100,7 +122,7 @@ export class TaskService {
         },
         select: taskSelect,
       });
-    });
+    }, positionTransactionOptions);
   }
 
   async findAll(boardId: number, userId: number) {
@@ -134,31 +156,51 @@ export class TaskService {
     );
 
     await this.ensureTaskRelations(boardId, dto, taskId);
-    const targetColumnId = dto.columnId ?? task.columnId;
-    const parentTaskId =
-      dto.parentTaskId !== undefined ? dto.parentTaskId : task.parentTaskId;
-    await this.ensureDoneTransition(boardId, parentTaskId, targetColumnId);
 
     return this.prismaService.$transaction(async (transaction) => {
-      const targetColumnKind = await this.getColumnKind(targetColumnId);
-      const changingColumn = targetColumnId !== task.columnId;
-      await transaction.$queryRaw`SELECT pg_advisory_xact_lock(1, ${task.columnId})`;
-      if (changingColumn) {
-        await transaction.$queryRaw`SELECT pg_advisory_xact_lock(1, ${targetColumnId})`;
+      await lockAdvisory(
+        transaction,
+        AdvisoryLockNamespace.taskPositions,
+        boardId,
+      );
+      const current = await transaction.task.findFirst({
+        where: { id: taskId, boardId },
+        select: {
+          id: true,
+          columnId: true,
+          position: true,
+          completedAt: true,
+          parentTaskId: true,
+        },
+      });
+      if (!current) {
+        throw new NotFoundException("Task not found");
       }
+
+      const targetColumnId = dto.columnId ?? current.columnId;
+      const parentTaskId =
+        dto.parentTaskId !== undefined
+          ? dto.parentTaskId
+          : current.parentTaskId;
+      await this.ensureDoneTransition(boardId, parentTaskId, targetColumnId);
+      const targetColumnKind = await this.getColumnKind(
+        targetColumnId,
+        transaction,
+      );
+      const changingColumn = targetColumnId !== current.columnId;
       const count = await transaction.task.count({
         where: { boardId, columnId: targetColumnId },
       });
       const requestedPosition = dto.position;
       const targetPosition = changingColumn
         ? Math.min(requestedPosition ?? count, count)
-        : Math.min(requestedPosition ?? task.position, count - 1);
-      const offset = count + task.id + 1_000_000;
-      const temporaryPosition = -task.id;
+        : Math.min(requestedPosition ?? current.position, count - 1);
+      const offset = count + current.id + 1_000_000;
+      const temporaryPosition = -current.id;
 
-      if (changingColumn || targetPosition !== task.position) {
+      if (changingColumn || targetPosition !== current.position) {
         await transaction.task.update({
-          where: { id: task.id },
+          where: { id: current.id },
           data: { position: temporaryPosition },
         });
       }
@@ -167,16 +209,16 @@ export class TaskService {
         await transaction.task.updateMany({
           where: {
             boardId,
-            columnId: task.columnId,
-            position: { gt: task.position },
+            columnId: current.columnId,
+            position: { gt: current.position },
           },
           data: { position: { increment: offset } },
         });
         await transaction.task.updateMany({
           where: {
             boardId,
-            columnId: task.columnId,
-            position: { gt: task.position + offset },
+            columnId: current.columnId,
+            position: { gt: current.position + offset },
           },
           data: { position: { decrement: offset + 1 } },
         });
@@ -196,41 +238,41 @@ export class TaskService {
           },
           data: { position: { decrement: offset - 1 } },
         });
-      } else if (targetPosition < task.position) {
+      } else if (targetPosition < current.position) {
         await transaction.task.updateMany({
           where: {
             boardId,
-            columnId: task.columnId,
-            position: { gte: targetPosition, lt: task.position },
+            columnId: current.columnId,
+            position: { gte: targetPosition, lt: current.position },
           },
           data: { position: { increment: offset } },
         });
         await transaction.task.updateMany({
           where: {
             boardId,
-            columnId: task.columnId,
+            columnId: current.columnId,
             position: {
               gte: targetPosition + offset,
-              lt: task.position + offset,
+              lt: current.position + offset,
             },
           },
           data: { position: { decrement: offset - 1 } },
         });
-      } else if (targetPosition > task.position) {
+      } else if (targetPosition > current.position) {
         await transaction.task.updateMany({
           where: {
             boardId,
-            columnId: task.columnId,
-            position: { gt: task.position, lte: targetPosition },
+            columnId: current.columnId,
+            position: { gt: current.position, lte: targetPosition },
           },
           data: { position: { increment: offset } },
         });
         await transaction.task.updateMany({
           where: {
             boardId,
-            columnId: task.columnId,
+            columnId: current.columnId,
             position: {
-              gt: task.position + offset,
+              gt: current.position + offset,
               lte: targetPosition + offset,
             },
           },
@@ -239,24 +281,36 @@ export class TaskService {
       }
 
       return transaction.task.update({
-        where: { id: task.id },
+        where: { id: current.id },
         data: {
           ...dto,
           columnId: targetColumnId,
           position: targetPosition,
           completedAt:
             targetColumnKind === BoardColumnKind.DONE
-              ? (task.completedAt ?? new Date())
+              ? (current.completedAt ?? new Date())
               : null,
         },
         select: taskSelect,
       });
-    });
+    }, positionTransactionOptions);
   }
 
   async delete(boardId: number, taskId: number): Promise<void> {
-    const task = await this.findTask(boardId, taskId);
     await this.prismaService.$transaction(async (transaction) => {
+      await lockAdvisory(
+        transaction,
+        AdvisoryLockNamespace.taskPositions,
+        boardId,
+      );
+      const task = await transaction.task.findFirst({
+        where: { id: taskId, boardId },
+        select: { columnId: true, position: true },
+      });
+      if (!task) {
+        throw new NotFoundException("Task not found");
+      }
+
       await transaction.task.delete({ where: { id: taskId } });
       await transaction.task.updateMany({
         where: {
@@ -274,7 +328,7 @@ export class TaskService {
         },
         data: { position: { decrement: task.position + 1_000_001 } },
       });
-    });
+    }, positionTransactionOptions);
   }
 
   async assign(
@@ -293,8 +347,9 @@ export class TaskService {
     );
     await this.ensureMember(boardId, userId);
 
+    let assignment: { id: number; taskId: number; userId: number };
     try {
-      return await this.prismaService.taskAssignee.create({
+      assignment = await this.prismaService.taskAssignee.create({
         data: { taskId, userId },
         select: {
           id: true,
@@ -308,6 +363,21 @@ export class TaskService {
       }
       throw error;
     }
+
+    await this.notificationService.create(
+      userId,
+      NotificationType.TASK_CHANGED,
+      {
+        task_id: task.id,
+        task_title: task.title,
+        changed_by: actorId,
+        changes: {
+          userId: [null, userId],
+        },
+      },
+    );
+
+    return assignment;
   }
 
   async unassign(
@@ -451,8 +521,11 @@ export class TaskService {
     }
   }
 
-  private async getColumnKind(columnId: number): Promise<BoardColumnKind> {
-    const column = await this.prismaService.boardColumn.findUnique({
+  private async getColumnKind(
+    columnId: number,
+    db: Prisma.TransactionClient = this.prismaService,
+  ): Promise<BoardColumnKind> {
+    const column = await db.boardColumn.findUnique({
       where: { id: columnId },
       select: { kind: true },
     });

@@ -265,6 +265,15 @@ export class RepositoryService {
       return new ServiceUnavailableException("GitHub is unavailable");
     }
 
+    if (error.errors.length > 0) {
+      return new BadRequestException({
+        statusCode: 400,
+        message: error.message,
+        error: "Bad Request",
+        errors: error.errors,
+      });
+    }
+
     return new BadRequestException(error.message);
   }
 
