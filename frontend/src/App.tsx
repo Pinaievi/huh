@@ -10,7 +10,6 @@ import { GitView } from "./pages/board/GitView";
 import { KanbanView } from "./pages/board/KanbanView";
 import { ListView } from "./pages/board/ListView";
 import { MembersView } from "./pages/board/MembersView";
-import { SettingsView } from "./pages/board/SettingsView";
 import { SprintsView } from "./pages/board/SprintsView";
 
 export function App() {
@@ -29,7 +28,6 @@ export function App() {
           <Route path="sprints" element={<SprintsView />} />
           <Route path="git" element={<GitView />} />
           <Route path="members" element={<MembersView />} />
-          <Route path="settings" element={<SettingsView />} />
         </Route>
       </Route>
       <Route path="*" element={<NotFoundPage />} />

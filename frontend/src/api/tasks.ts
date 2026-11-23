@@ -38,7 +38,7 @@ export const listColumns = (boardId: number) =>
 
 export const listTasks = (boardId: number) => api<Task[]>("GET", `/boards/${boardId}/tasks`);
 
-export const createTask = (boardId: number, input: { columnId: number; title: string }) =>
+export const createTask = (boardId: number, input: { columnId: number; title: string; sprintId?: number }) =>
   api<Task>("POST", `/boards/${boardId}/tasks`, input);
 
 export const updateTask = (boardId: number, taskId: number, changes: TaskChanges) =>

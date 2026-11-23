@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { createBoard, listBoards } from "../api/boards";
 import type { Board } from "../api/boards";
 import { AppHeader } from "../components/AppHeader";
+import { BoardStatsRow } from "../components/BoardStatsRow";
 import { Icon } from "../components/Icon";
 import { errorText } from "../hooks/useBoard";
 
@@ -80,6 +81,7 @@ export function BoardsPage() {
                   <span>{board.name ?? `Board ${board.id}`}</span>
                   <Icon name="arrow-right" />
                 </Link>
+                <BoardStatsRow boardId={board.id} name={board.name ?? `Board ${board.id}`} />
               </li>
             ))}
           </ul>

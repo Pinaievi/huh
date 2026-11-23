@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import {
   addMemberByEmail,
-  deleteBoard as deleteBoardApi,
   getBoard,
   listMembers,
   removeMember as removeMemberApi,
@@ -27,6 +26,7 @@ import {
 import type { Column, Task, TaskChanges } from "../api/tasks";
 import { useAuth } from "../auth/AuthContext";
 import { moveTask, sortedByPosition } from "../lib/moveTask";
+import { activeSprint } from "../lib/sprints";
 import { reposition } from "../lib/reposition";
 
 export interface BoardContext {
@@ -52,9 +52,8 @@ export interface BoardContext {
   changeRole(member: Member, role: Member["role"]): Promise<void>;
   removeMember(member: Member): Promise<boolean>;
   setAllowEditOthers(value: boolean): Promise<void>;
-  renameBoard(name: string): Promise<string | null>;
-  deleteBoard(): Promise<string | null>;
   sprints: Sprint[];
+  activeSprint: Sprint | undefined;
   saveSprint(sprint: Sprint | null, input: SprintInput): Promise<string | null>;
   setSprintStatus(sprint: Sprint, status: SprintStatus): Promise<void>;
   deleteSprint(sprint: Sprint): Promise<string | null>;
@@ -110,12 +109,15 @@ export function useBoard(boardId: number) {
     void load();
   }, [load]);
 
+  const running = activeSprint(sprints);
+
+  // New tasks join the running sprint, which is the only one the board shows.
   const add = useCallback(
     async (columnId: number, title: string) => {
-      await createTask(boardId, { columnId, title });
+      await createTask(boardId, { columnId, title, ...(running ? { sprintId: running.id } : {}) });
       setTasks(await listTasks(boardId));
     },
-    [boardId],
+    [boardId, running],
   );
 
   const remove = useCallback(
@@ -358,27 +360,6 @@ export function useBoard(boardId: number) {
     [boardId],
   );
 
-  const renameBoard = useCallback(
-    async (name: string): Promise<string | null> => {
-      try {
-        setBoard(await updateBoard(boardId, { name }));
-        return null;
-      } catch (e) {
-        return errorText(e, "Could not rename the board.");
-      }
-    },
-    [boardId],
-  );
-
-  const deleteBoard = useCallback(async (): Promise<string | null> => {
-    try {
-      await deleteBoardApi(boardId);
-      return null;
-    } catch (e) {
-      return errorText(e, "Could not delete the board.");
-    }
-  }, [boardId]);
-
   const saveSprint = useCallback(
     async (sprint: Sprint | null, input: SprintInput): Promise<string | null> => {
       try {
@@ -442,6 +423,7 @@ export function useBoard(boardId: number) {
     tasks,
     members,
     sprints,
+    activeSprint: running,
     isOwner,
     canManageTask,
     loading,
@@ -462,8 +444,6 @@ export function useBoard(boardId: number) {
     changeRole,
     removeMember,
     setAllowEditOthers,
-    renameBoard,
-    deleteBoard,
     saveSprint,
     setSprintStatus,
     deleteSprint,

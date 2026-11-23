@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   DndContext,
   DragOverlay,
@@ -23,6 +24,7 @@ import { ColumnHeader } from "../../components/ColumnHeader";
 import { Icon } from "../../components/Icon";
 import { useBoardContext } from "../../hooks/useBoard";
 import { sortedByPosition } from "../../lib/moveTask";
+import { daysLeft, formatDateRange, localToday, sprintName } from "../../lib/sprints";
 import { columnTone, toneStyle, userTone } from "../../lib/tone";
 
 const MAX_SEGMENTS = 12;
@@ -276,6 +278,7 @@ export function KanbanView() {
     columns,
     tasks,
     allTasks,
+    activeSprint,
     isOwner,
     canManageTask,
     remove,
@@ -297,8 +300,14 @@ export function KanbanView() {
     useSensor(KeyboardSensor, { coordinateGetter: keyboardCoordinates }),
   );
 
+  // The board shows the running sprint only; every other task lives in the List view.
+  const inSprint = (task: Task) => activeSprint !== undefined && task.sprintId === activeSprint.id;
+  const sprintTasks = tasks.filter(inSprint);
+  const sprintAll = allTasks.filter(inSprint);
+  const outside = allTasks.length - sprintAll.length;
   const doneIds = new Set(columns.filter((c) => c.kind === "DONE").map((c) => c.id));
-  const done = allTasks.filter((task) => doneIds.has(task.columnId)).length;
+  const done = sprintAll.filter((task) => doneIds.has(task.columnId)).length;
+  const left = activeSprint ? daysLeft(activeSprint.endDate, localToday()) : null;
 
   const onDragStart = (event: DragStartEvent) => {
     const data = event.active.data.current;
@@ -356,12 +365,40 @@ export function KanbanView() {
       <div className="board-title">
         <div>
           <h1>{board.name ?? `Board ${board.id}`}</h1>
+          {activeSprint && (
+            <p className="board-sprint mono">
+              {sprintName(activeSprint)}
+              <span>{formatDateRange(activeSprint.startDate, activeSprint.endDate)}</span>
+              {left !== null && (
+                <span>
+                  {left} {left === 1 ? "day" : "days"} left
+                </span>
+              )}
+            </p>
+          )}
         </div>
         <div className="board-title-side">
           {canManageColumns && <AddColumn onAdd={addColumn} />}
-          <Progress done={done} total={allTasks.length} />
+          <Progress done={done} total={sprintAll.length} />
         </div>
       </div>
+
+      {!activeSprint && (
+        <section className="sprint-card sprint-empty" aria-label="No active sprint">
+          <h2>No active sprint</h2>
+          <p className="muted">
+            The board shows the tasks of the running sprint.{" "}
+            {isOwner ? "Start a sprint to put its tasks here." : "The owner has not started a sprint yet."}{" "}
+            All tasks are in the <Link to={`/boards/${board.id}/list`}>List</Link>
+            {isOwner && (
+              <>
+                , sprints are on the <Link to={`/boards/${board.id}/sprints`}>Sprints</Link> page
+              </>
+            )}
+            .
+          </p>
+        </section>
+      )}
 
       <DndContext
         sensors={sensors}
@@ -384,7 +421,7 @@ export function KanbanView() {
               onRename={(name) => renameColumn(column, name)}
               onDeleteColumn={() => void deleteColumn(column)}
               onMoveColumn={(delta) => void moveColumn(column, delta)}
-              cards={sortedByPosition(tasks, column.id)}
+              cards={sortedByPosition(sprintTasks, column.id)}
               canMoveTask={canManageTask}
               canDelete={isOwner}
               onDelete={(task) => void remove(task)}
@@ -409,6 +446,13 @@ export function KanbanView() {
           ) : null}
         </DragOverlay>
       </DndContext>
+
+      {activeSprint && outside > 0 && (
+        <p className="muted small">
+          {outside} {outside === 1 ? "task is" : "tasks are"} not in this sprint. {outside === 1 ? "It is" : "They are"} in the{" "}
+          <Link to={`/boards/${board.id}/list`}>List</Link>.
+        </p>
+      )}
 
       {!isOwner && (
         <p className="muted small">

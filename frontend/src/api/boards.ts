@@ -18,7 +18,7 @@ export const listBoards = () => api<Board[]>("GET", "/boards");
 
 export const getBoard = (boardId: number) => api<Board>("GET", `/boards/${boardId}`);
 
-export const updateBoard = (boardId: number, changes: { name?: string; allowEditOthers?: boolean }) =>
+export const updateBoard = (boardId: number, changes: { allowEditOthers?: boolean }) =>
   api<Board>("PATCH", `/boards/${boardId}`, changes);
 
 export const createBoard = (name: string) => api<Board>("POST", "/boards", { name });
@@ -34,5 +34,3 @@ export const updateMemberRole = (boardId: number, memberId: number, role: Member
 
 export const removeMember = (boardId: number, memberId: number) =>
   api("DELETE", `/boards/${boardId}/members/${memberId}`);
-
-export const deleteBoard = (boardId: number) => api("DELETE", `/boards/${boardId}`);

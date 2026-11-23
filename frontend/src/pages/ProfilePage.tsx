@@ -8,6 +8,7 @@ import { DeleteAccountDialog } from "../components/DeleteAccountDialog";
 import { Icon } from "../components/Icon";
 import { TextField } from "../components/TextField";
 import { errorText } from "../hooks/useBoard";
+import { useOwnsBoard } from "../hooks/useOwnsBoard";
 import {
   CHANNELS,
   detailsChanges,
@@ -260,13 +261,14 @@ function PasswordCard() {
 export function ProfilePage() {
   const { user, deleteAccount } = useAuth();
   const [deleting, setDeleting] = useState(false);
+  const ownsBoard = useOwnsBoard(user?.id);
 
   if (!user) return null;
 
   return (
     <div className="app">
       <AppHeader />
-      <main className="board-main">
+      <main className="board-main profile-page">
         <Link to="/" className="back-link">
           <Icon name="arrow-left" />
           All boards
@@ -283,19 +285,21 @@ export function ProfilePage() {
             <NotificationsCard />
             <PasswordCard />
 
-            <section className="profile-card profile-danger" aria-label="Delete account">
-              <div>
-                <h2>Delete account</h2>
-                <p className="muted small">
-                  Removes your account for good. Boards you share with others stay with them.
-                </p>
-              </div>
-              <div className="profile-actions">
-                <button className="button button-secondary button-danger" type="button" onClick={() => setDeleting(true)}>
-                  Delete account…
-                </button>
-              </div>
-            </section>
+            {ownsBoard === true && (
+              <section className="profile-card profile-danger" aria-label="Delete account">
+                <div>
+                  <h2>Delete account</h2>
+                  <p className="muted small">
+                    Removes your account for good. Boards you share with others stay with them.
+                  </p>
+                </div>
+                <div className="profile-actions">
+                  <button className="button button-secondary button-danger" type="button" onClick={() => setDeleting(true)}>
+                    Delete account…
+                  </button>
+                </div>
+              </section>
+            )}
           </div>
 
           <div className="side-column">

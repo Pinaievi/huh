@@ -57,3 +57,20 @@ export const linkCommit = (boardId: number, commitId: number, taskId: number) =>
 
 export const unlinkCommit = (boardId: number, commitId: number, taskId: number) =>
   api("DELETE", `/boards/${boardId}/commits/${commitId}/tasks/${taskId}`);
+
+const COMMIT_PAGE = 100;
+
+/** How many commits the board's repositories hold, counted page by page and stopped at `cap`. */
+export async function countCommits(boardId: number, cap = 1000): Promise<{ count: number; capped: boolean }> {
+  const repositories = await listRepositories(boardId);
+  let count = 0;
+  for (const repository of repositories) {
+    for (let offset = 0; count < cap; offset += COMMIT_PAGE) {
+      const page = await listCommits(boardId, repository.id, { unlinked: false, limit: COMMIT_PAGE, offset });
+      count += page.length;
+      if (page.length < COMMIT_PAGE) break;
+    }
+    if (count >= cap) break;
+  }
+  return { count: Math.min(count, cap), capped: count >= cap };
+}

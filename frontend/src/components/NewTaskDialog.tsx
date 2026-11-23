@@ -5,11 +5,13 @@ import { errorText } from "../hooks/useBoard";
 
 interface NewTaskDialogProps {
   columns: Column[];
+  /** The running sprint the task joins, or `null` when there is none. */
+  sprintName: string | null;
   onCreate(columnId: number, title: string): Promise<void>;
   onClose(): void;
 }
 
-export function NewTaskDialog({ columns, onCreate, onClose }: NewTaskDialogProps) {
+export function NewTaskDialog({ columns, sprintName, onCreate, onClose }: NewTaskDialogProps) {
   const [title, setTitle] = useState("");
   const [columnId, setColumnId] = useState<number | undefined>(columns[0]?.id);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +78,12 @@ export function NewTaskDialog({ columns, onCreate, onClose }: NewTaskDialogProps
             ))}
           </select>
         </div>
+
+        <p className="muted small">
+          {sprintName
+            ? `It joins the active sprint, ${sprintName}.`
+            : "There is no active sprint, so the task goes to the list without a sprint."}
+        </p>
 
         {error && (
           <p className="form-error" role="alert">

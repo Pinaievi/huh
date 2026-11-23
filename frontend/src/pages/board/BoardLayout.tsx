@@ -7,6 +7,7 @@ import { NotFoundPanel } from "../../components/NotFoundPanel";
 import { TaskDialog } from "../../components/TaskDialog";
 import { useBoard } from "../../hooks/useBoard";
 import type { BoardContext } from "../../hooks/useBoard";
+import { sprintName } from "../../lib/sprints";
 
 export function BoardLayout() {
   const { boardId: rawId } = useParams();
@@ -17,6 +18,7 @@ export function BoardLayout() {
     tasks,
     members,
     sprints,
+    activeSprint,
     isOwner,
     canManageTask,
     loading,
@@ -37,8 +39,6 @@ export function BoardLayout() {
     changeRole,
     removeMember,
     setAllowEditOthers,
-    renameBoard,
-    deleteBoard,
     saveSprint,
     setSprintStatus,
     deleteSprint,
@@ -98,9 +98,8 @@ export function BoardLayout() {
         changeRole,
         removeMember,
         setAllowEditOthers,
-        renameBoard,
-        deleteBoard,
         sprints,
+        activeSprint,
         saveSprint,
         setSprintStatus,
         deleteSprint,
@@ -118,7 +117,6 @@ export function BoardLayout() {
           <NavLink to={`/boards/${boardId}/sprints`}>Sprints</NavLink>
           <NavLink to={`/boards/${boardId}/git`}>Git</NavLink>
           <NavLink to={`/boards/${boardId}/members`}>Members</NavLink>
-          {isOwner && <NavLink to={`/boards/${boardId}/settings`}>Settings</NavLink>}
         </nav>
         <div className="header-spacer" />
         <label className="search">
@@ -175,7 +173,12 @@ export function BoardLayout() {
       </main>
 
       {dialogOpen && (
-        <NewTaskDialog columns={columns} onCreate={add} onClose={() => setDialogOpen(false)} />
+        <NewTaskDialog
+          columns={columns}
+          sprintName={activeSprint ? sprintName(activeSprint) : null}
+          onCreate={add}
+          onClose={() => setDialogOpen(false)}
+        />
       )}
 
       {openTaskData && (

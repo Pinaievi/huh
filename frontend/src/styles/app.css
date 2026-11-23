@@ -484,8 +484,14 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.board-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .board-list li a {
@@ -1947,12 +1953,19 @@
   font-size: 13px;
 }
 
+/* The page is one centred column: form cards (760px) next to the summary (340px), 32px apart,
+   plus the side padding of .board-main. The back link sits on the same left edge. */
+.profile-page {
+  max-width: 1196px;
+}
+
 .profile-layout {
   display: flex;
   flex-wrap: wrap;
   flex: 1;
   gap: 32px;
   align-items: flex-start;
+  justify-content: center;
   width: 100%;
 }
 
@@ -2121,6 +2134,26 @@
   text-align: left;
 }
 
+/* Too narrow for two columns: stack them as one centred column of the same width. */
+@media (max-width: 1100px) {
+  .profile-page {
+    max-width: 824px;
+  }
+
+  .profile-layout {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .profile-main,
+  .side-column {
+    flex: none;
+    width: 100%;
+    max-width: none;
+    position: static;
+  }
+}
+
 @media (max-width: 720px) {
   .profile-fields {
     grid-template-columns: 1fr;
@@ -2209,4 +2242,180 @@
 .notfound .button {
   margin-top: 12px;
   text-decoration: none;
+}
+
+/* Board statistics under a board on the boards page */
+
+.board-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.board-stat {
+  min-width: 0;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.board-stat-value {
+  margin-top: 4px;
+  overflow: hidden;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 28px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.board-stat-hint {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
+}
+
+@media (max-width: 900px) {
+  .board-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .board-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* The running sprint under the board title */
+
+.board-sprint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+
+.board-sprint span {
+  color: var(--text-3);
+}
+
+/* Sprint folders in the list view */
+
+.task-table tbody.folder tr:hover {
+  background: none;
+}
+
+.task-table tbody.folder tr:not(.folder-row):not(.folder-empty):hover {
+  background: var(--surface);
+}
+
+.task-table .folder-row th {
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.folder-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.folder-toggle:hover {
+  background: var(--raised);
+}
+
+.folder-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.folder-toggle .icon {
+  flex: none;
+  color: var(--text-3);
+  transition: transform 150ms var(--ease);
+}
+
+.folder-toggle[aria-expanded="false"] .icon {
+  transform: rotate(-90deg);
+}
+
+.folder-status,
+.folder-dates {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.folder-count {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.folder-empty td {
+  height: 40px;
+}
+
+/* Sprint length presets */
+
+.field-caption {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.sprint-lengths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.length-chip {
+  height: 32px;
+  padding: 0 12px;
+  background: var(--sunken);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--text-2);
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    border-color 150ms var(--ease),
+    background-color 150ms var(--ease),
+    color 150ms var(--ease);
+}
+
+.length-chip:hover {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.length-chip[aria-pressed="true"] {
+  border-color: rgba(8, 240, 255, 0.5);
+  color: var(--accent);
+}
+
+.length-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

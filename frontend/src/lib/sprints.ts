@@ -20,6 +20,8 @@ const shortDate = (iso: string): string => {
   return `${MONTHS[month - 1] ?? ""} ${day}`;
 };
 
+export const formatDay = (value: string): string => shortDate(value);
+
 export function formatDateRange(start: string | null, end: string | null): string {
   if (start && end) return `${shortDate(start)} – ${shortDate(end)}`;
   if (start) return `From ${shortDate(start)}`;
@@ -107,6 +109,88 @@ export function chartLabel(name: string): string {
 export function barHeight(value: number, max: number, full: number): number {
   if (value <= 0 || max <= 0) return 0;
   return Math.max(2, Math.round((value / max) * full));
+}
+
+export const SPRINT_WEEKS = [1, 2, 3, 4] as const;
+
+export const weeksLabel = (weeks: number): string => (weeks === 1 ? "1 week" : `${weeks} weeks`);
+
+const dayNumber = (value: string): number => {
+  const [year, month, day] = parseDay(value);
+  return Date.UTC(year, month - 1, day) / 86_400_000;
+};
+
+/** `day` (YYYY-MM-DD) moved by `days`, in the same format. */
+export function addDays(day: string, days: number): string {
+  const date = new Date((dayNumber(day) + days) * 86_400_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+}
+
+/** The end date of a sprint that lasts `weeks` full weeks from `start`. */
+export const endForWeeks = (start: string, weeks: number): string => addDays(start, weeks * 7);
+
+/** The preset length (in weeks) that matches these dates exactly, if there is one. */
+export function sprintWeeks(start: string | null, end: string | null): number | null {
+  if (!start || !end) return null;
+  const days = dayNumber(end) - dayNumber(start);
+  return SPRINT_WEEKS.find((weeks) => weeks * 7 === days) ?? null;
+}
+
+export const activeSprint = (sprints: Sprint[]): Sprint | undefined =>
+  sortNewestFirst(sprints.filter((s) => s.status === "ACTIVE"))[0];
+
+export interface Deadline {
+  sprint: Sprint;
+  /** The sprint's end date as YYYY-MM-DD. */
+  date: string;
+  /** Whole days from today; negative once the date has passed. */
+  days: number;
+}
+
+/**
+ * The closest sprint end date that is still ahead. When every open sprint is already
+ * past its end date, the oldest overdue one is returned so the board does not look calm.
+ */
+export function nearestDeadline(sprints: Sprint[], today: string): Deadline | null {
+  const open = sprints
+    .filter((s) => s.status !== "COMPLETED" && s.endDate !== null)
+    .map((sprint) => ({ sprint, date: (sprint.endDate as string).slice(0, 10) }))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.sprint.id - b.sprint.id);
+  const chosen = open.find((item) => item.date >= today.slice(0, 10)) ?? open[0];
+  if (!chosen) return null;
+  return { ...chosen, days: dayNumber(chosen.date) - dayNumber(today) };
+}
+
+/** "in 3 days", "today", "2 days overdue". */
+export function deadlineLabel(deadline: Deadline): string {
+  const days = Math.abs(deadline.days);
+  const unit = days === 1 ? "day" : "days";
+  if (deadline.days === 0) return "today";
+  return deadline.days > 0 ? `in ${days} ${unit}` : `${days} ${unit} overdue`;
+}
+
+export interface SprintFolder {
+  key: string;
+  /** `null` is the folder of tasks that are not in any sprint. */
+  sprint: Sprint | null;
+  tasks: Task[];
+}
+
+/** One folder per sprint (active, planned, completed) and a last one for tasks without a sprint. */
+export function sprintFolders(tasks: Task[], sprints: Sprint[]): SprintFolder[] {
+  const known = new Set(sprints.map((sprint) => sprint.id));
+  const folders: SprintFolder[] = pickerOrder(sprints).map((sprint) => ({
+    key: `sprint-${sprint.id}`,
+    sprint,
+    tasks: tasks.filter((task) => task.sprintId === sprint.id),
+  }));
+  folders.push({
+    key: "no-sprint",
+    sprint: null,
+    tasks: tasks.filter((task) => task.sprintId === null || !known.has(task.sprintId)),
+  });
+  return folders;
 }
 
 /** Sprints in the order a picker should list them: active first, then planned, then completed. */

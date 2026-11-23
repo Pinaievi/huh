@@ -1,4 +1,13 @@
-export type IconName = "x" | "plus" | "more" | "grip" | "search" | "bell" | "arrow-left" | "arrow-right";
+export type IconName =
+  | "x"
+  | "plus"
+  | "more"
+  | "grip"
+  | "search"
+  | "bell"
+  | "arrow-left"
+  | "arrow-right"
+  | "chevron-down";
 
 interface IconProps {
   name: IconName;
@@ -54,6 +63,8 @@ function Shapes({ name }: { name: IconName }) {
           <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
         </>
       );
+    case "chevron-down":
+      return <path d="m6 9 6 6 6-6" />;
     case "arrow-left":
       return (
         <>

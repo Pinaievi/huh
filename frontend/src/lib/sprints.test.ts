@@ -3,18 +3,27 @@ import type { Sprint } from "../api/sprints";
 import type { Column, Task } from "../api/tasks";
 import { formatHours } from "./estimate";
 import {
+  activeSprint,
+  addDays,
   barHeight,
   chartLabel,
   daysLeft,
+  deadlineLabel,
+  endForWeeks,
   formatDateRange,
+  formatDay,
   fromDateInput,
+  nearestDeadline,
   pickerOrder,
   resultLabel,
   sortNewestFirst,
   sortOldestFirst,
+  sprintFolders,
   sprintOptionLabel,
   sprintStats,
+  sprintWeeks,
   toDateInput,
+  weeksLabel,
 } from "./sprints";
 
 const columns: Column[] = [
@@ -170,5 +179,102 @@ describe("sprint picker", () => {
     expect(sprintOptionLabel(list[0] as Sprint)).toBe("Sprint 1 · completed");
     expect(sprintOptionLabel(list[3] as Sprint)).toBe("Sprint 5");
     expect(sprintOptionLabel({ ...(list[3] as Sprint), name: null })).toBe("Sprint 5");
+  });
+});
+
+describe("sprint length presets", () => {
+  it("moves a day by whole days, across months and years", () => {
+    expect(addDays("2026-11-17", 7)).toBe("2026-11-24");
+    expect(addDays("2026-11-25", 14)).toBe("2026-12-09");
+    expect(addDays("2026-12-28", 7)).toBe("2027-01-04");
+    expect(addDays("2028-02-25", 7)).toBe("2028-03-03");
+    expect(addDays("2026-11-17", -17)).toBe("2026-10-31");
+  });
+
+  it("ends a sprint a whole number of weeks after its start", () => {
+    expect(endForWeeks("2026-11-17", 1)).toBe("2026-11-24");
+    expect(endForWeeks("2026-11-17", 2)).toBe("2026-12-01");
+    expect(endForWeeks("2026-11-17", 4)).toBe("2026-12-15");
+  });
+
+  it("recognises the preset that matches a pair of dates", () => {
+    expect(sprintWeeks("2026-11-17T00:00:00.000Z", "2026-11-24T00:00:00.000Z")).toBe(1);
+    expect(sprintWeeks("2026-11-17T00:00:00.000Z", "2026-12-01T00:00:00.000Z")).toBe(2);
+    expect(sprintWeeks("2026-11-17T00:00:00.000Z", "2026-11-26T00:00:00.000Z")).toBeNull();
+    expect(sprintWeeks("2026-11-17T00:00:00.000Z", "2027-01-12T00:00:00.000Z")).toBeNull();
+    expect(sprintWeeks(null, "2026-11-24T00:00:00.000Z")).toBeNull();
+  });
+
+  it("names the lengths", () => {
+    expect(weeksLabel(1)).toBe("1 week");
+    expect(weeksLabel(3)).toBe("3 weeks");
+  });
+});
+
+describe("deadlines and folders", () => {
+  const sp = (id: number, status: Sprint["status"], endDate: string | null): Sprint => ({
+    id,
+    name: `Sprint ${id}`,
+    status,
+    startDate: "2026-10-01T00:00:00.000Z",
+    endDate,
+  });
+  const day = (value: string) => `${value}T00:00:00.000Z`;
+
+  it("finds the active sprint", () => {
+    expect(activeSprint([sp(1, "COMPLETED", null), sp(2, "ACTIVE", null)])?.id).toBe(2);
+    expect(activeSprint([sp(1, "PLANNED", null)])).toBeUndefined();
+  });
+
+  it("picks the closest end date that is still ahead", () => {
+    const list = [
+      sp(1, "COMPLETED", day("2026-11-18")),
+      sp(2, "ACTIVE", day("2026-11-30")),
+      sp(3, "PLANNED", day("2026-11-20")),
+      sp(4, "PLANNED", null),
+    ];
+    const deadline = nearestDeadline(list, "2026-11-17");
+    expect(deadline?.sprint.id).toBe(3);
+    expect(deadline?.date).toBe("2026-11-20");
+    expect(deadline?.days).toBe(3);
+  });
+
+  it("counts today as a deadline that has not passed", () => {
+    expect(nearestDeadline([sp(1, "ACTIVE", day("2026-11-17"))], "2026-11-17")?.days).toBe(0);
+  });
+
+  it("falls back to the oldest overdue sprint, with negative days", () => {
+    const deadline = nearestDeadline([sp(1, "ACTIVE", day("2026-11-10")), sp(2, "PLANNED", day("2026-11-12"))], "2026-11-17");
+    expect(deadline?.sprint.id).toBe(1);
+    expect(deadline?.days).toBe(-7);
+  });
+
+  it("words a deadline", () => {
+    const base = sp(1, "ACTIVE", day("2026-11-20"));
+    expect(deadlineLabel({ sprint: base, date: "2026-11-20", days: 3 })).toBe("in 3 days");
+    expect(deadlineLabel({ sprint: base, date: "2026-11-18", days: 1 })).toBe("in 1 day");
+    expect(deadlineLabel({ sprint: base, date: "2026-11-17", days: 0 })).toBe("today");
+    expect(deadlineLabel({ sprint: base, date: "2026-11-15", days: -2 })).toBe("2 days overdue");
+    expect(formatDay("2026-11-20")).toBe("Nov 20");
+  });
+
+  it("has no deadline without dates or open sprints", () => {
+    expect(nearestDeadline([], "2026-11-17")).toBeNull();
+    expect(nearestDeadline([sp(1, "ACTIVE", null), sp(2, "COMPLETED", day("2026-12-01"))], "2026-11-17")).toBeNull();
+  });
+
+  it("groups tasks into sprint folders and a last folder for tasks without a sprint", () => {
+    const list = [sp(1, "COMPLETED", null), sp(2, "ACTIVE", null), sp(3, "PLANNED", null)];
+    const tasks = [task(1, 1, 2, null), task(2, 1, null, null), task(3, 1, 1, null), task(4, 1, 99, null), task(5, 1, 2, null)];
+    const folders = sprintFolders(tasks, list);
+    expect(folders.map((f) => f.key)).toEqual(["sprint-2", "sprint-3", "sprint-1", "no-sprint"]);
+    expect(folders.map((f) => f.tasks.map((t) => t.id))).toEqual([[1, 5], [], [3], [2, 4]]);
+    expect(folders[3]?.sprint).toBeNull();
+  });
+
+  it("returns only the no-sprint folder when there are no sprints", () => {
+    const folders = sprintFolders([task(1, 1, null, null)], []);
+    expect(folders).toHaveLength(1);
+    expect(folders[0]?.tasks).toHaveLength(1);
   });
 });
