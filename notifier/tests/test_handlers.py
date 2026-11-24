@@ -2,6 +2,7 @@ import socket
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from aiohttp import web
 from aiohttp.test_utils import TestServer
 
 import server
@@ -14,6 +15,8 @@ from server import create_app
 def make_message(user_id: int = 555) -> MagicMock:
     message = MagicMock()
     message.from_user.id = user_id
+    message.chat.id = user_id
+    message.message_id = 1
     message.answer = AsyncMock()
     return message
 
@@ -35,6 +38,81 @@ async def test_start_greets_user():
     await start.cmd_start(message)
 
     assert answer_text(message) == "Hello! Welcome to the bot."
+
+
+def command(args: str | None) -> MagicMock:
+    return MagicMock(args=args)
+
+
+async def test_start_without_a_code_greets_even_with_a_command_object():
+    message = make_message()
+
+    await start.cmd_start(message, command(None))
+
+    assert answer_text(message) == "Hello! Welcome to the bot."
+
+
+@pytest.fixture
+async def backend(monkeypatch):
+    """A stand-in for the website's backend that records what it is sent."""
+    seen = {"calls": [], "status": 201}
+
+    async def webhook(request: web.Request) -> web.Response:
+        seen["calls"].append({"json": await request.json(), "secret": request.headers.get("X-Telegram-Bot-Api-Secret-Token")})
+        return web.json_response({"ok": True}, status=seen["status"])
+
+    app = web.Application()
+    app.router.add_post("/api/telegram/webhook", webhook)
+    async with TestServer(app, host="127.0.0.1") as test_server:
+        monkeypatch.setattr(start, "BACKEND_URL", f"http://127.0.0.1:{test_server.port}")
+        monkeypatch.setattr(start, "TELEGRAM_WEBHOOK_SECRET", None)
+        yield seen
+
+
+async def test_start_with_a_code_passes_it_to_the_backend_and_stays_quiet(backend):
+    message = make_message(user_id=555)
+
+    await start.cmd_start(message, command("abc_DEF-123"))
+
+    assert len(backend["calls"]) == 1
+    sent = backend["calls"][0]["json"]["message"]
+    assert sent["text"] == "/start abc_DEF-123"
+    assert sent["chat"] == {"id": 555}
+    assert sent["from"] == {"id": 555}
+    message.answer.assert_not_awaited()
+
+
+async def test_start_sends_the_webhook_secret_when_one_is_set(backend, monkeypatch):
+    monkeypatch.setattr(start, "TELEGRAM_WEBHOOK_SECRET", "whsec")
+
+    await start.cmd_start(make_message(), command("code"))
+
+    assert backend["calls"][0]["secret"] == "whsec"
+
+
+async def test_start_sends_no_secret_header_without_one(backend):
+    await start.cmd_start(make_message(), command("code"))
+
+    assert backend["calls"][0]["secret"] is None
+
+
+@pytest.mark.parametrize("status", [403, 500])
+async def test_start_tells_the_user_when_the_backend_refuses(backend, status):
+    backend["status"] = status
+    message = make_message()
+
+    await start.cmd_start(message, command("code"))
+
+    assert answer_text(message).startswith("Could not reach Synchro")
+
+
+async def test_start_tells_the_user_when_the_backend_is_down(monkeypatch):
+    monkeypatch.setattr(start, "BACKEND_URL", f"http://127.0.0.1:{unused_port()}")
+    message = make_message()
+
+    await start.cmd_start(message, command("code"))
+
+    assert answer_text(message).startswith("Could not reach Synchro")
 
 
 async def test_test_notification_sends_deadline(monkeypatch):

@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import net from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,8 +15,26 @@ const PG_PORT = 54329;
 const BACKEND_PORT = 3000;
 const databaseUrl = `postgresql://postgres:postgres@localhost:${PG_PORT}/app_db`;
 
+// The bot and the backend share one Telegram bot: the backend needs its token to answer in the chat
+// (and to send reminders), and the same webhook secret the bot sends along with a link code.
+function readEnvFile(path) {
+  if (!existsSync(path)) return {};
+  const values = {};
+  for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
+    const match = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line);
+    if (match) values[match[1]] = match[2].replace(/^(["'])(.*)\1$/, "$2");
+  }
+  return values;
+}
+
+const botEnv = readEnvFile(join(notifierDir, "config", ".env"));
+
 const backendEnv = {
   ...process.env,
+  ...(botEnv.API_KEY && !process.env.TELEGRAM_BOT_TOKEN ? { TELEGRAM_BOT_TOKEN: botEnv.API_KEY } : {}),
+  ...(botEnv.TELEGRAM_WEBHOOK_SECRET && !process.env.TELEGRAM_WEBHOOK_SECRET
+    ? { TELEGRAM_WEBHOOK_SECRET: botEnv.TELEGRAM_WEBHOOK_SECRET }
+    : {}),
   DATABASE_URL: databaseUrl,
   JWT_SECRET: "dev-only-secret",
   NODE_ENV: "development",
@@ -47,13 +65,41 @@ function run(tag, command, cwd, env = process.env) {
 
 const NOISE = /"context":"(RouterExplorer|InstanceLoader|RoutesResolver|NestFactory)"/;
 
+/**
+ * Without Redis, the notification queue (bullmq) prints a long AggregateError every few hundred
+ * milliseconds. Those blocks start with "AggregateError [ECONNREFUSED]" and end with a lone "}".
+ * Blocks that mention port 6379 are replaced by one hint; anything else is passed through.
+ */
+function redisNoiseFilter() {
+  let block = null;
+  let hinted = false;
+  return (line) => {
+    if (block === null && /^\s*AggregateError \[ECONNREFUSED\]/.test(line)) block = [];
+    if (block === null) return [line];
+    block.push(line);
+    if (!/^\}\s*$/.test(line)) return [];
+    const lines = block;
+    block = null;
+    if (!lines.some((entry) => /port: 6379\b/.test(entry))) return lines;
+    if (hinted) return [];
+    hinted = true;
+    return [
+      "Redis is not running on localhost:6379, so Telegram delivery is off (notifications on the site still work).",
+      "To turn it on: docker compose -f backend/docker-compose.yaml up -d redis",
+    ];
+  };
+}
+
 function start(tag, command, cwd, env = process.env) {
   const child = spawn(command, { cwd, env, shell: true });
-  child.stdout.on("data", (data) => {
-    const lines = String(data).split("\n");
-    log(tag, lines.filter((line) => !NOISE.test(line)).join("\n"));
-  });
-  child.stderr.on("data", (data) => log(tag, data));
+  const filter = tag === "backend" ? redisNoiseFilter() : (line) => [line];
+  const print = (data, skipNoise) => {
+    const lines = String(data).split(/\r?\n/);
+    const kept = lines.filter((line) => !(skipNoise && NOISE.test(line))).flatMap((line) => filter(line));
+    if (kept.length > 0) log(tag, kept.join("\n"));
+  };
+  child.stdout.on("data", (data) => print(data, true));
+  child.stderr.on("data", (data) => print(data, false));
   child.on("exit", (code) => {
     if (!stopping) {
       log("dev", `${tag} exited with code ${code}`);

@@ -8,7 +8,14 @@ CONFIG_PATH = Path(__file__).parent.parent / "config.py"
 
 def load_config(monkeypatch, **env):
     """Import a fresh copy of config.py with exactly `env` set (and no .env file)."""
-    for name in ("API_KEY", "NOTIFIER_API_TOKEN", "NOTIFIER_API_HOST", "NOTIFIER_API_PORT"):
+    for name in (
+        "API_KEY",
+        "NOTIFIER_API_TOKEN",
+        "NOTIFIER_API_HOST",
+        "NOTIFIER_API_PORT",
+        "BACKEND_URL",
+        "TELEGRAM_WEBHOOK_SECRET",
+    ):
         monkeypatch.delenv(name, raising=False)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
@@ -37,6 +44,19 @@ def test_defaults(monkeypatch):
     assert config.NOTIFIER_API_TOKEN is None
     assert config.NOTIFIER_API_HOST == "127.0.0.1"
     assert config.NOTIFIER_API_PORT == 8080
+    assert config.BACKEND_URL == "http://localhost:3000"
+    assert config.TELEGRAM_WEBHOOK_SECRET is None
+
+
+def test_backend_url_loses_its_trailing_slash(monkeypatch):
+    config = load_config(monkeypatch, API_KEY="key", BACKEND_URL="http://backend:3000/")
+
+    assert config.BACKEND_URL == "http://backend:3000"
+
+
+def test_empty_webhook_secret_means_none(monkeypatch):
+    assert load_config(monkeypatch, API_KEY="key", TELEGRAM_WEBHOOK_SECRET="").TELEGRAM_WEBHOOK_SECRET is None
+    assert load_config(monkeypatch, API_KEY="key", TELEGRAM_WEBHOOK_SECRET="s").TELEGRAM_WEBHOOK_SECRET == "s"
 
 
 def test_overrides(monkeypatch):
