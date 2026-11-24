@@ -25,9 +25,8 @@ import {
 } from "../api/tasks";
 import type { Column, Task, TaskChanges } from "../api/tasks";
 import { useAuth } from "../auth/AuthContext";
-import { moveTask, sortedByPosition } from "../lib/moveTask";
+import { moveTask } from "../lib/moveTask";
 import { activeSprint } from "../lib/sprints";
-import { reposition } from "../lib/reposition";
 
 export interface BoardContext {
   board: Board;
@@ -140,14 +139,7 @@ export function useBoard(boardId: number) {
       setActionError(null);
       setTasks(moveTask(previous, taskId, columnId, position));
       try {
-        const current = previous.find((task) => task.id === taskId);
-        if (current && current.columnId === columnId) {
-          await reposition(sortedByPosition(previous, columnId), taskId, position, (id, to) =>
-            moveTaskTo(boardId, id, { columnId, position: to }),
-          );
-        } else {
-          await moveTaskTo(boardId, taskId, { columnId, position });
-        }
+        await moveTaskTo(boardId, taskId, { columnId, position });
         setTasks(await listTasks(boardId));
       } catch (e) {
         setActionError(errorText(e, "Could not move the task."));
@@ -273,7 +265,7 @@ export function useBoard(boardId: number) {
       setColumns(next.map((c, i) => ({ ...c, position: i })));
       setActionError(null);
       try {
-        await reposition(ordered, column.id, target, (id, to) => moveColumnTo(boardId, id, to));
+        await moveColumnTo(boardId, column.id, target);
       } catch (e) {
         setActionError(errorText(e, "Could not move the column."));
       } finally {

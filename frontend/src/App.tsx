@@ -3,6 +3,7 @@ import { GuestOnly, RequireAuth } from "./auth/routes";
 import { BoardsPage } from "./pages/BoardsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { NotificationsPage } from "./pages/NotificationsPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { BoardLayout } from "./pages/board/BoardLayout";
@@ -22,6 +23,7 @@ export function App() {
       <Route element={<RequireAuth />}>
         <Route path="/" element={<BoardsPage />} />
         <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/boards/:boardId" element={<BoardLayout />}>
           <Route index element={<KanbanView />} />
           <Route path="list" element={<ListView />} />

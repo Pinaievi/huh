@@ -2419,3 +2419,182 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* Notifications */
+
+.bell-link {
+  position: relative;
+}
+
+.bell-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+
+.notifications-page {
+  max-width: 880px;
+}
+
+.notification-hint a {
+  color: var(--accent);
+}
+
+.notification-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.notification-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.notification-item + .notification-item {
+  border-top: 1px solid var(--line);
+}
+
+.notification-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.notification-item[data-unread] .notification-dot {
+  background: var(--accent);
+}
+
+.notification-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.notification-title {
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.notification-item[data-unread] .notification-title {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.notification-text {
+  margin-top: 2px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.notification-time {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.notification-spacer {
+  flex: none;
+  width: 104px;
+}
+
+.notification-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--text-3);
+  background: var(--surface);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+}
+
+.notification-empty p:first-of-type {
+  margin-top: 8px;
+  color: var(--text-2);
+}
+
+@media (max-width: 720px) {
+  .notification-item {
+    flex-wrap: wrap;
+  }
+
+  .notification-body {
+    flex-basis: calc(100% - 28px);
+  }
+
+  .notification-spacer {
+    display: none;
+  }
+
+  .notification-time {
+    margin-left: 20px;
+    flex: 1;
+  }
+}
+
+/* Telegram link */
+
+.telegram-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.telegram-box[data-state="connected"] {
+  border-color: rgba(76, 195, 138, 0.35);
+}
+
+.telegram-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-2);
+}
+
+.telegram-steps a {
+  color: var(--accent);
+}
+
+.telegram-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.telegram-code code {
+  padding: 6px 10px;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}

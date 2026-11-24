@@ -13,6 +13,8 @@ interface AuthValue {
   register(username: string, email: string, password: string): Promise<void>;
   logout(): Promise<void>;
   updateProfile(changes: ProfileChanges): Promise<void>;
+  /** Reads the profile again, e.g. after Telegram was linked outside the site. */
+  refreshUser(): Promise<void>;
   /** Changing the password ends every session, so this signs the user out. */
   changePassword(oldPassword: string, newPassword: string): Promise<void>;
   deleteAccount(): Promise<void>;
@@ -73,6 +75,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       async updateProfile(changes) {
         setUser(await authApi.updateMe(changes));
+      },
+      async refreshUser() {
+        setUser(await authApi.getMe());
       },
       async changePassword(oldPassword, newPassword) {
         await authApi.changePassword(oldPassword, newPassword);

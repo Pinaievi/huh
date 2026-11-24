@@ -129,9 +129,6 @@ export function BoardLayout() {
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
-        <button className="icon-button" type="button" aria-label="Notifications" disabled title="Coming soon">
-          <Icon name="bell" size={18} />
-        </button>
         <button
           className="button button-header"
           type="button"

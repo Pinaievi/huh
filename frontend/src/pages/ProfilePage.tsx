@@ -6,6 +6,7 @@ import { useAuth } from "../auth/AuthContext";
 import { AppHeader } from "../components/AppHeader";
 import { DeleteAccountDialog } from "../components/DeleteAccountDialog";
 import { Icon } from "../components/Icon";
+import { TelegramConnect } from "../components/TelegramConnect";
 import { TextField } from "../components/TextField";
 import { errorText } from "../hooks/useBoard";
 import { useOwnsBoard } from "../hooks/useOwnsBoard";
@@ -156,15 +157,7 @@ function NotificationsCard() {
           ))}
         </fieldset>
 
-        <p className="muted small profile-telegram">
-          {user.telegramChatId ? (
-            <>
-              Telegram is connected <span className="mono">· chat {user.telegramChatId}</span>
-            </>
-          ) : (
-            "Telegram is not connected to this account yet. Until it is, reminders are shown on the site."
-          )}
-        </p>
+        <TelegramConnect />
 
         {error && (
           <p className="form-error" role="alert">
