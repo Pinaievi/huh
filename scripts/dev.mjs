@@ -129,10 +129,10 @@ async function main() {
   if (!existsSync(join(root, "node_modules", "embedded-postgres"))) {
     run("install", "npm install", root);
   }
-  if (!existsSync(join(backendDir, "node_modules"))) {
-    run("install", "npx -y pnpm@10 install --frozen-lockfile --ignore-scripts", backendDir);
-    run("install", "npx prisma generate", backendDir, backendEnv);
-  }
+  // Every run, not only the first: a pull or merge can add packages and change the Prisma schema.
+  // Both commands are quick when nothing changed.
+  run("install", "npx -y pnpm@10 install --frozen-lockfile --ignore-scripts", backendDir);
+  run("install", "npx prisma generate", backendDir, backendEnv);
   if (!existsSync(join(frontendDir, "node_modules"))) {
     run("install", "npm install", frontendDir);
   }
