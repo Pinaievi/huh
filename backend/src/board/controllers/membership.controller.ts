@@ -4,7 +4,6 @@ import {
   Delete,
   Get,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
   UseGuards,
@@ -12,6 +11,7 @@ import {
 import { ZodValidationPipe } from "nestjs-zod";
 import { User } from "src/shared/decorators/user.decorator";
 import { BoardOwnerGuard } from "src/shared/guards/board-owner.guard";
+import { ParseInt32Pipe } from "src/shared/pipes/parse-int32.pipe";
 import {
   CreateMembershipDto,
   createMembershipSchema,
@@ -29,7 +29,7 @@ export class MembershipController {
   @Post()
   @UseGuards(BoardOwnerGuard)
   create(
-    @Param("boardId", ParseIntPipe) boardId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
     @Body(new ZodValidationPipe(createMembershipSchema))
     dto: CreateMembershipDto,
   ) {
@@ -38,7 +38,7 @@ export class MembershipController {
 
   @Get()
   findAll(
-    @Param("boardId", ParseIntPipe) boardId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
     @User("id") userId: number,
   ) {
     return this.membershipService.findAll(boardId, userId);
@@ -46,8 +46,8 @@ export class MembershipController {
 
   @Get(":memberId")
   findOne(
-    @Param("boardId", ParseIntPipe) boardId: number,
-    @Param("memberId", ParseIntPipe) memberId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
+    @Param("memberId", ParseInt32Pipe) memberId: number,
     @User("id") userId: number,
   ) {
     return this.membershipService.findOne(boardId, memberId, userId);
@@ -56,8 +56,8 @@ export class MembershipController {
   @Patch(":memberId")
   @UseGuards(BoardOwnerGuard)
   update(
-    @Param("boardId", ParseIntPipe) boardId: number,
-    @Param("memberId", ParseIntPipe) memberId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
+    @Param("memberId", ParseInt32Pipe) memberId: number,
     @Body(new ZodValidationPipe(updateMembershipSchema))
     dto: UpdateMembershipDto,
   ) {
@@ -66,8 +66,8 @@ export class MembershipController {
 
   @Delete(":memberId")
   delete(
-    @Param("boardId", ParseIntPipe) boardId: number,
-    @Param("memberId", ParseIntPipe) memberId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
+    @Param("memberId", ParseInt32Pipe) memberId: number,
     @User("id") userId: number,
   ) {
     return this.membershipService.delete(boardId, memberId, userId);

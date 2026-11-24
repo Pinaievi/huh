@@ -5,6 +5,7 @@ import {
   InternalServerErrorException,
   NotFoundException,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { randomBytes } from "node:crypto";
@@ -188,7 +189,7 @@ export class RepositoryService {
           error instanceof GithubRequestError &&
           (error.status === 0 || error.status >= 500)
         ) {
-          throw new BadRequestException(
+          throw new ServiceUnavailableException(
             "GitHub is unavailable, repository was not removed",
           );
         }
@@ -256,6 +257,21 @@ export class RepositoryService {
       return new NotFoundException(
         "Repository not found or the token cannot access it",
       );
+    }
+    if (error.isAuth) {
+      return new UnauthorizedException("Invalid GitHub token");
+    }
+    if (error.status === 0 || error.status >= 500) {
+      return new ServiceUnavailableException("GitHub is unavailable");
+    }
+
+    if (error.errors.length > 0) {
+      return new BadRequestException({
+        statusCode: 400,
+        message: error.message,
+        error: "Bad Request",
+        errors: error.errors,
+      });
     }
 
     return new BadRequestException(error.message);

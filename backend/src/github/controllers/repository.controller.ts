@@ -6,7 +6,6 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -15,6 +14,7 @@ import {
 import { ZodValidationPipe } from "nestjs-zod";
 import { BoardMemberGuard } from "src/shared/guards/board-member.guard";
 import { BoardOwnerGuard } from "src/shared/guards/board-owner.guard";
+import { ParseInt32Pipe } from "src/shared/pipes/parse-int32.pipe";
 import {
   CreateRepositoryDto,
   createRepositorySchema,
@@ -38,7 +38,7 @@ export class RepositoryController {
   @Post()
   @UseGuards(BoardOwnerGuard)
   create(
-    @Param("boardId", ParseIntPipe) boardId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
     @Body(new ZodValidationPipe(createRepositorySchema))
     dto: CreateRepositoryDto,
   ) {
@@ -46,15 +46,15 @@ export class RepositoryController {
   }
 
   @Get()
-  findAll(@Param("boardId", ParseIntPipe) boardId: number) {
+  findAll(@Param("boardId", ParseInt32Pipe) boardId: number) {
     return this.repositoryService.findAll(boardId);
   }
 
   @Patch(":repositoryId")
   @UseGuards(BoardOwnerGuard)
   updateToken(
-    @Param("boardId", ParseIntPipe) boardId: number,
-    @Param("repositoryId", ParseIntPipe) repositoryId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
+    @Param("repositoryId", ParseInt32Pipe) repositoryId: number,
     @Body(new ZodValidationPipe(updateRepositorySchema))
     dto: UpdateRepositoryDto,
   ) {
@@ -69,16 +69,16 @@ export class RepositoryController {
   @UseGuards(BoardOwnerGuard)
   @HttpCode(HttpStatus.OK)
   delete(
-    @Param("boardId", ParseIntPipe) boardId: number,
-    @Param("repositoryId", ParseIntPipe) repositoryId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
+    @Param("repositoryId", ParseInt32Pipe) repositoryId: number,
   ) {
     return this.repositoryService.delete(boardId, repositoryId);
   }
 
   @Get(":repositoryId/commits")
   listCommits(
-    @Param("boardId", ParseIntPipe) boardId: number,
-    @Param("repositoryId", ParseIntPipe) repositoryId: number,
+    @Param("boardId", ParseInt32Pipe) boardId: number,
+    @Param("repositoryId", ParseInt32Pipe) repositoryId: number,
     @Query() query: ListCommitsQueryDto,
   ) {
     return this.commitLinkService.listForRepository(

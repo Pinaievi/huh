@@ -1,9 +1,11 @@
 import { createZodDto } from "nestjs-zod";
 import { z } from "zod";
 
+const int32 = z.number().int().max(2147483647);
+
 export const createMembershipSchema = z
   .object({
-    userId: z.number().int().positive().optional(),
+    userId: int32.positive().optional(),
     email: z
       .email()
       .transform((email) => email.toLowerCase())

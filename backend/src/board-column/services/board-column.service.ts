@@ -3,9 +3,12 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
+import { BoardColumnKind, Prisma } from "@prisma/client";
 import { PrismaService } from "src/database/prisma.service";
-import { BoardColumnKind } from "@prisma/client";
+import {
+  AdvisoryLockNamespace,
+  lockAdvisory,
+} from "src/shared/utils/advisory-lock";
 import { CreateBoardColumnDto } from "../dto/create-board-column.dto";
 import { UpdateBoardColumnDto } from "../dto/update-board-column.dto";
 
@@ -25,6 +28,11 @@ export class BoardColumnService {
 
   async create(boardId: number, dto: CreateBoardColumnDto) {
     return this.prismaService.$transaction(async (transaction) => {
+      await lockAdvisory(
+        transaction,
+        AdvisoryLockNamespace.columnPositions,
+        boardId,
+      );
       const count = await transaction.boardColumn.count({ where: { boardId } });
       const position = Math.min(dto.position ?? count, count);
       const offset = count + 1_000_000;
