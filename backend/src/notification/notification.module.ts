@@ -5,6 +5,7 @@ import { DatabaseModule } from "../database/database.module.js";
 import { TELEGRAM_NOTIFICATION_QUEUE, TELEGRAM_QUEUE } from "./constants.js";
 import { NotificationController } from "./controllers/notification.controller.js";
 import { TelegramWebhookController } from "./controllers/telegram-webhook.controller.js";
+import { TelegramMessageMapper } from "./mappers/telegram-message.mapper.js";
 import { TelegramNotificationJob } from "./notification.types.js";
 import { NotificationService } from "./services/notification.service.js";
 import { TelegramService } from "./services/telegram.service.js";
@@ -19,6 +20,7 @@ import { TelegramWorker } from "./services/telegram.worker.js";
     RedisConfig,
     TelegramConfig,
     TelegramService,
+    TelegramMessageMapper,
     TelegramLinkService,
     TelegramBotService,
     NotificationService,
