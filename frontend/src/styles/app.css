@@ -2598,3 +2598,47 @@
   color: var(--text);
   overflow-wrap: anywhere;
 }
+
+/* Notification rows: type icon and the clickable body */
+
+.notification-icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--text-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.notification-item[data-unread] .notification-icon {
+  color: var(--accent);
+}
+
+.notification-item .notification-icon[data-kind="overdue"] {
+  color: var(--negative);
+}
+
+.notification-open {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notification-open .notification-title,
+.notification-open .notification-text {
+  display: block;
+}
+
+.notification-open:hover .notification-title {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

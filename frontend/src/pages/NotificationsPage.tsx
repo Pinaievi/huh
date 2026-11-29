@@ -1,16 +1,56 @@
-import { Link } from "react-router-dom";
+import { useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import type { AppNotification } from "../api/notifications";
 import { AppHeader } from "../components/AppHeader";
 import { Icon } from "../components/Icon";
+import type { IconName } from "../components/Icon";
 import { useAuth } from "../auth/AuthContext";
 import { timeAgo } from "../lib/git";
-import { describeNotification } from "../lib/notifications";
+import { describeNotification, notificationTarget, resolveBoardId, targetPath } from "../lib/notifications";
+import type { BoardIndex, NotificationKind } from "../lib/notifications";
+import { loadBoardIndex } from "../notifications/boardIndex";
 import { useNotifications } from "../notifications/NotificationsContext";
+
+const ICONS: Record<NotificationKind, IconName> = {
+  assigned: "user",
+  task: "pencil",
+  deadline: "clock",
+  overdue: "clock",
+  sprint: "flag",
+  other: "bell",
+};
 
 export function NotificationsPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const { items, unread, loading, error, markRead, markAllRead } = useNotifications();
+  const [openError, setOpenError] = useState<string | null>(null);
+  const index = useRef<BoardIndex | null>(null);
   const telegramLinked = Boolean(user?.telegramChatId);
   const viaTelegram = telegramLinked && user?.notificationChannel === "TELEGRAM";
+
+  // The backend does not say which board a notification belongs to yet (it only sends the task or
+  // sprint id), so the board is looked up once and remembered. When `board_id` arrives it is used as is.
+  const open = async (item: AppNotification) => {
+    setOpenError(null);
+    if (item.readAt === null) void markRead(item.id);
+    const target = notificationTarget(item);
+    if (!target) return;
+    try {
+      let boardId = index.current ? resolveBoardId(target, index.current) : target.boardId;
+      if (boardId === null) {
+        index.current = await loadBoardIndex();
+        boardId = resolveBoardId(target, index.current);
+      }
+      if (boardId === null) {
+        setOpenError("Could not find it. The task or sprint may have been deleted.");
+        return;
+      }
+      navigate(targetPath(target, boardId));
+    } catch {
+      setOpenError("Could not open it. Try again in a moment.");
+    }
+  };
 
   return (
     <div className="app">
@@ -46,9 +86,9 @@ export function NotificationsPage() {
           )
         )}
 
-        {error && (
+        {(error || openError) && (
           <p className="form-error" role="alert">
-            {error}
+            {openError ?? error}
           </p>
         )}
 
@@ -63,18 +103,31 @@ export function NotificationsPage() {
         ) : (
           <ul className="notification-list" aria-label="Notifications">
             {items.map((item) => {
-              const { title, text } = describeNotification(item, user?.id ?? null);
+              const { title, text, kind } = describeNotification(item, user?.id ?? null);
               const isUnread = item.readAt === null;
+              const canOpen = notificationTarget(item) !== null;
+              const body = (
+                <>
+                  <span className="notification-title">
+                    {title}
+                    {isUnread && <span className="visually-hidden"> (unread)</span>}
+                  </span>
+                  {text && <span className="notification-text muted">{text}</span>}
+                </>
+              );
               return (
                 <li key={item.id} className="notification-item" data-unread={isUnread || undefined}>
                   <span className="notification-dot" aria-hidden="true" />
-                  <div className="notification-body">
-                    <div className="notification-title">
-                      {title}
-                      {isUnread && <span className="visually-hidden"> (unread)</span>}
-                    </div>
-                    {text && <div className="notification-text muted">{text}</div>}
-                  </div>
+                  <span className="notification-icon" data-kind={kind} aria-hidden="true">
+                    <Icon name={ICONS[kind]} size={16} />
+                  </span>
+                  {canOpen ? (
+                    <button className="notification-body notification-open" type="button" onClick={() => void open(item)}>
+                      {body}
+                    </button>
+                  ) : (
+                    <div className="notification-body">{body}</div>
+                  )}
                   <span className="notification-time mono">{timeAgo(item.createdAt)}</span>
                   {isUnread ? (
                     <button

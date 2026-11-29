@@ -1,8 +1,13 @@
 import type { AppNotification } from "../api/notifications";
+import { formatWhen } from "./git";
+
+/** What a notification is about; the page picks an icon and tone from it. */
+export type NotificationKind = "assigned" | "task" | "deadline" | "overdue" | "sprint" | "other";
 
 export interface NotificationText {
   title: string;
   text: string;
+  kind: NotificationKind;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -18,16 +23,36 @@ const FIELD_LABELS: Record<string, string> = {
   spentMinutes: "time spent",
   parentTaskId: "parent task",
   userId: "assignee",
+  deadline: "deadline",
 };
+
+const payloadOf = (notification: AppNotification): Record<string, unknown> =>
+  isRecord(notification.payload) ? notification.payload : {};
+
+const positiveInt = (value: unknown): number | null =>
+  typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;
 
 export const unreadCount = (items: AppNotification[]): number =>
   items.reduce((count, item) => (item.readAt === null ? count + 1 : count), 0);
 
-/** The task a TASK_CHANGED payload is about, e.g. "Fix login" or "Task 7". */
+/** True when the person who made the change is the one being told about it. */
+export function isOwnAction(notification: AppNotification, userId: number | null): boolean {
+  if (userId === null) return false;
+  return payloadOf(notification).changed_by === userId;
+}
+
+/** The task a payload is about, e.g. "Fix login" or "Task 7". */
 function taskLabel(payload: Record<string, unknown>): string {
   const title = typeof payload.task_title === "string" ? payload.task_title.trim() : "";
   if (title) return title;
-  return typeof payload.task_id === "number" ? `Task ${payload.task_id}` : "A task";
+  const id = positiveInt(payload.task_id);
+  return id !== null ? `Task ${id}` : "A task";
+}
+
+/** " · Board name" when the payload says which board it is, otherwise nothing. */
+function boardSuffix(payload: Record<string, unknown>): string {
+  const name = typeof payload.board_name === "string" ? payload.board_name.trim() : "";
+  return name ? ` · ${name}` : "";
 }
 
 function describeTaskChange(payload: Record<string, unknown>, userId: number | null): NotificationText {
@@ -35,40 +60,97 @@ function describeTaskChange(payload: Record<string, unknown>, userId: number | n
   const changes = isRecord(payload.changes) ? payload.changes : {};
   const assignee = changes.userId;
 
-  if (Array.isArray(assignee)) {
+  if (Array.isArray(assignee) && userId !== null) {
     const [from, to] = assignee;
-    if (to === userId && userId !== null) return { title: "You were assigned to a task", text: task };
-    if (from === userId && userId !== null && to === null) {
-      return { title: "You were removed from a task", text: task };
+    if (to === userId) {
+      return { title: "You were assigned to a task", text: `${task}${boardSuffix(payload)}`, kind: "assigned" };
+    }
+    if (from === userId && to === null) {
+      return { title: "You were removed from a task", text: `${task}${boardSuffix(payload)}`, kind: "assigned" };
     }
   }
 
   const fields = Object.keys(changes).map((key) => FIELD_LABELS[key] ?? key);
+  const changed = fields.length > 0 ? ` · changed: ${fields.join(", ")}` : "";
+  return { title: "A task was updated", text: `${task}${changed}${boardSuffix(payload)}`, kind: "task" };
+}
+
+function describeDeadline(payload: Record<string, unknown>, overdue: boolean): NotificationText {
+  const task = taskLabel(payload);
+  const deadline = typeof payload.deadline === "string" ? formatWhen(payload.deadline) : "";
+  const when = deadline && deadline !== "—" ? ` · ${overdue ? "was due" : "due"} ${deadline}` : "";
   return {
-    title: "A task was updated",
-    text: fields.length > 0 ? `${task} · changed: ${fields.join(", ")}` : task,
+    title: overdue ? "A task is overdue" : "A task is due soon",
+    text: `${task}${when}${boardSuffix(payload)}`,
+    kind: overdue ? "overdue" : "deadline",
   };
 }
 
 function describeSprintFinish(payload: Record<string, unknown>): NotificationText {
-  const name = typeof payload.sprint_name === "string" && payload.sprint_name.trim() !== ""
-    ? payload.sprint_name.trim()
-    : typeof payload.sprint_id === "number"
-      ? `Sprint ${payload.sprint_id}`
-      : "A sprint";
+  const sprintId = positiveInt(payload.sprint_id);
+  const name =
+    typeof payload.sprint_name === "string" && payload.sprint_name.trim() !== ""
+      ? payload.sprint_name.trim()
+      : sprintId !== null
+        ? `Sprint ${sprintId}`
+        : "A sprint";
   const done = typeof payload.done === "number" ? payload.done : null;
   const notDone = typeof payload.not_done === "number" ? payload.not_done : null;
-  if (done === null || notDone === null) return { title: "A sprint finished", text: name };
-  return { title: "A sprint finished", text: `${name} · ${done} done, ${notDone} not done` };
+  const counts = done !== null && notDone !== null ? ` · ${done} done, ${notDone} not done` : "";
+  return { title: "A sprint finished", text: `${name}${counts}${boardSuffix(payload)}`, kind: "sprint" };
 }
 
 /** Readable title and text for a notification, from the person who reads it. */
 export function describeNotification(notification: AppNotification, userId: number | null): NotificationText {
-  const payload = isRecord(notification.payload) ? notification.payload : {};
-  if (notification.type === "TASK_CHANGED") return describeTaskChange(payload, userId);
-  if (notification.type === "SPRINT_FINISHED") return describeSprintFinish(payload);
-  return { title: "Notification", text: "" };
+  const payload = payloadOf(notification);
+  switch (notification.type) {
+    case "TASK_CHANGED":
+      return describeTaskChange(payload, userId);
+    case "TASK_DEADLINE_SOON":
+      return describeDeadline(payload, false);
+    case "TASK_OVERDUE":
+      return describeDeadline(payload, true);
+    case "SPRINT_FINISHED":
+      return describeSprintFinish(payload);
+    default:
+      return { title: "Notification", text: "", kind: "other" };
+  }
 }
+
+/** Which board a task or a sprint belongs to, for every board the user can see. */
+export interface BoardIndex {
+  tasks: Map<number, number>;
+  sprints: Map<number, number>;
+}
+
+export type NotificationTarget =
+  | { kind: "task"; taskId: number; boardId: number | null }
+  | { kind: "sprint"; sprintId: number; boardId: number | null };
+
+/**
+ * What a notification points at. `boardId` is taken from the payload when the backend sends
+ * `board_id`; otherwise it is `null` and has to be found with `resolveBoardId`.
+ */
+export function notificationTarget(notification: AppNotification): NotificationTarget | null {
+  const payload = payloadOf(notification);
+  const boardId = positiveInt(payload.board_id);
+  if (notification.type === "SPRINT_FINISHED") {
+    const sprintId = positiveInt(payload.sprint_id);
+    return sprintId === null ? null : { kind: "sprint", sprintId, boardId };
+  }
+  const taskId = positiveInt(payload.task_id);
+  return taskId === null ? null : { kind: "task", taskId, boardId };
+}
+
+export function resolveBoardId(target: NotificationTarget, index: BoardIndex): number | null {
+  if (target.boardId !== null) return target.boardId;
+  const found = target.kind === "task" ? index.tasks.get(target.taskId) : index.sprints.get(target.sprintId);
+  return found ?? null;
+}
+
+/** The page to open for a notification once its board is known. */
+export const targetPath = (target: NotificationTarget, boardId: number): string =>
+  target.kind === "sprint" ? `/boards/${boardId}/sprints` : `/boards/${boardId}/list?task=${target.taskId}`;
 
 /** Whole minutes left until `expiresAt`, never below 0. */
 export function minutesLeft(expiresAt: string, now: number = Date.now()): number {

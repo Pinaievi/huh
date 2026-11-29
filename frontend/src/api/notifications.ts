@@ -1,6 +1,7 @@
 import { api } from "./client";
 
-export type NotificationType = "TASK_CHANGED" | "SPRINT_FINISHED";
+/** The last two are not sent by the backend yet; the site already knows how to show them. */
+export type NotificationType = "TASK_CHANGED" | "SPRINT_FINISHED" | "TASK_DEADLINE_SOON" | "TASK_OVERDUE";
 
 export interface AppNotification {
   id: number;

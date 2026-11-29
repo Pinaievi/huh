@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { AppNotification } from "../api/notifications";
-import { botLink, describeNotification, minutesLeft, startCommand, unreadCount } from "./notifications";
+import {
+  botLink,
+  describeNotification,
+  isOwnAction,
+  minutesLeft,
+  notificationTarget,
+  resolveBoardId,
+  startCommand,
+  targetPath,
+  unreadCount,
+} from "./notifications";
+import type { BoardIndex } from "./notifications";
 
 const make = (over: Partial<AppNotification>): AppNotification => ({
   id: 1,
@@ -17,7 +28,7 @@ const make = (over: Partial<AppNotification>): AppNotification => ({
 describe("describeNotification", () => {
   it("says the user was assigned", () => {
     const n = make({ payload: { task_id: 7, task_title: "Fix login", changed_by: 1, changes: { userId: [null, 2] } } });
-    expect(describeNotification(n, 2)).toEqual({ title: "You were assigned to a task", text: "Fix login" });
+    expect(describeNotification(n, 2)).toEqual({ title: "You were assigned to a task", text: "Fix login", kind: "assigned" });
   });
 
   it("says the user was removed from a task", () => {
@@ -30,6 +41,7 @@ describe("describeNotification", () => {
     expect(describeNotification(n, 2)).toEqual({
       title: "A task was updated",
       text: "Fix login · changed: status, estimate",
+      kind: "task",
     });
   });
 
@@ -48,7 +60,11 @@ describe("describeNotification", () => {
       type: "SPRINT_FINISHED",
       payload: { sprint_id: 3, sprint_name: "Sprint 3", done: 4, not_done: 2 },
     });
-    expect(describeNotification(n, 2)).toEqual({ title: "A sprint finished", text: "Sprint 3 · 4 done, 2 not done" });
+    expect(describeNotification(n, 2)).toEqual({
+      title: "A sprint finished",
+      text: "Sprint 3 · 4 done, 2 not done",
+      kind: "sprint",
+    });
   });
 
   it("copes with a sprint without a name or counts", () => {
@@ -57,8 +73,57 @@ describe("describeNotification", () => {
   });
 
   it("copes with unknown types and broken payloads", () => {
-    expect(describeNotification(make({ type: null, payload: null }), 2)).toEqual({ title: "Notification", text: "" });
+    expect(describeNotification(make({ type: null, payload: null }), 2)).toEqual({
+      title: "Notification",
+      text: "",
+      kind: "other",
+    });
     expect(describeNotification(make({ payload: "oops" }), 2).title).toBe("A task was updated");
+  });
+
+  it("adds the board name when the backend sends one", () => {
+    const n = make({ payload: { task_id: 7, task_title: "Fix login", board_name: "Main", changes: { userId: [null, 2] } } });
+    expect(describeNotification(n, 2).text).toBe("Fix login · Main");
+    const sprint = make({ type: "SPRINT_FINISHED", payload: { sprint_id: 3, sprint_name: "S3", done: 1, not_done: 0, board_name: "Main" } });
+    expect(describeNotification(sprint, 2).text).toBe("S3 · 1 done, 0 not done · Main");
+  });
+
+  it("describes a task that is due soon", () => {
+    const n = make({
+      type: "TASK_DEADLINE_SOON",
+      payload: { task_id: 7, task_title: "Fix login", board_name: "Main", deadline: "2026-11-25T12:00:00.000Z" },
+    });
+    const described = describeNotification(n, 2);
+    expect(described.title).toBe("A task is due soon");
+    expect(described.kind).toBe("deadline");
+    expect(described.text).toMatch(/^Fix login · due Nov 2[45], \d\d:\d\d · Main$/);
+  });
+
+  it("describes an overdue task, with or without a date", () => {
+    const withDate = describeNotification(
+      make({ type: "TASK_OVERDUE", payload: { task_id: 7, task_title: "Fix login", deadline: "2026-11-20T09:00:00.000Z" } }),
+      2,
+    );
+    expect(withDate.title).toBe("A task is overdue");
+    expect(withDate.kind).toBe("overdue");
+    expect(withDate.text).toMatch(/^Fix login · was due Nov 20, \d\d:\d\d$/);
+
+    const bare = describeNotification(make({ type: "TASK_OVERDUE", payload: { task_id: 7 } }), 2);
+    expect(bare.text).toBe("Task 7");
+  });
+});
+
+describe("isOwnAction", () => {
+  it("is true only when the author of the change is the reader", () => {
+    const n = make({ payload: { changed_by: 2, changes: { userId: [null, 2] } } });
+    expect(isOwnAction(n, 2)).toBe(true);
+    expect(isOwnAction(n, 3)).toBe(false);
+    expect(isOwnAction(n, null)).toBe(false);
+  });
+
+  it("is false for notifications without an author", () => {
+    expect(isOwnAction(make({ type: "SPRINT_FINISHED", payload: { sprint_id: 1 } }), 2)).toBe(false);
+    expect(isOwnAction(make({ payload: null }), 2)).toBe(false);
   });
 });
 
@@ -67,6 +132,50 @@ describe("unreadCount", () => {
     const items = [make({ id: 1 }), make({ id: 2, readAt: "2026-11-24T11:00:00.000Z" }), make({ id: 3 })];
     expect(unreadCount(items)).toBe(2);
     expect(unreadCount([])).toBe(0);
+  });
+});
+
+describe("where a notification leads", () => {
+  const index: BoardIndex = { tasks: new Map([[7, 11]]), sprints: new Map([[3, 12]]) };
+
+  it("points task notifications at the task and sprint ones at the sprint", () => {
+    expect(notificationTarget(make({ payload: { task_id: 7 } }))).toEqual({ kind: "task", taskId: 7, boardId: null });
+    expect(notificationTarget(make({ type: "SPRINT_FINISHED", payload: { sprint_id: 3 } }))).toEqual({
+      kind: "sprint",
+      sprintId: 3,
+      boardId: null,
+    });
+    expect(notificationTarget(make({ type: "TASK_OVERDUE", payload: { task_id: 7 } }))?.kind).toBe("task");
+  });
+
+  it("has nothing to open without an id", () => {
+    expect(notificationTarget(make({ payload: {} }))).toBeNull();
+    expect(notificationTarget(make({ payload: null }))).toBeNull();
+    expect(notificationTarget(make({ payload: { task_id: "7" } }))).toBeNull();
+    expect(notificationTarget(make({ type: "SPRINT_FINISHED", payload: { task_id: 7 } }))).toBeNull();
+  });
+
+  it("looks the board up by task or sprint id", () => {
+    const task = notificationTarget(make({ payload: { task_id: 7 } }));
+    const sprint = notificationTarget(make({ type: "SPRINT_FINISHED", payload: { sprint_id: 3 } }));
+    expect(task && resolveBoardId(task, index)).toBe(11);
+    expect(sprint && resolveBoardId(sprint, index)).toBe(12);
+  });
+
+  it("returns null for a task that is not in the index (deleted)", () => {
+    const task = notificationTarget(make({ payload: { task_id: 99 } }));
+    expect(task && resolveBoardId(task, index)).toBeNull();
+  });
+
+  it("prefers board_id from the payload over the lookup", () => {
+    const task = notificationTarget(make({ payload: { task_id: 7, board_id: 40 } }));
+    expect(task && resolveBoardId(task, index)).toBe(40);
+    expect(task && resolveBoardId(task, { tasks: new Map(), sprints: new Map() })).toBe(40);
+  });
+
+  it("builds the page to open", () => {
+    expect(targetPath({ kind: "task", taskId: 7, boardId: null }, 11)).toBe("/boards/11/list?task=7");
+    expect(targetPath({ kind: "sprint", sprintId: 3, boardId: null }, 12)).toBe("/boards/12/sprints");
   });
 });
 

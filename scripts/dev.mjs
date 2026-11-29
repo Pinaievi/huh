@@ -137,6 +137,9 @@ process.on("SIGINT", () => void shutdown());
 process.on("SIGTERM", () => void shutdown());
 
 const PORTS = [PG_PORT, BACKEND_PORT, 5173, 8080];
+const REDIS_PORT = 6379;
+// How long to wait for the backend before starting the frontend anyway.
+const BACKEND_WAIT_MS = 180_000;
 
 function isPortBusy(port) {
   return new Promise((done) => {
@@ -145,6 +148,36 @@ function isPortBusy(port) {
     server.once("listening", () => server.close(() => done(false)));
     server.listen(port);
   });
+}
+
+/**
+ * Redis carries the Telegram delivery queue. Start it in Docker when it is not running yet.
+ * Never fatal: without Redis the site still works, only Telegram delivery is off.
+ */
+async function ensureRedis() {
+  if (await isPortBusy(REDIS_PORT)) {
+    log("dev", `redis is already running on port ${REDIS_PORT}`);
+    return;
+  }
+  const docker = spawnSync("docker info", { shell: true, stdio: "ignore", timeout: 20_000 });
+  if (docker.status !== 0) {
+    log("dev", "redis is not running and Docker is not available, so Telegram delivery is off (start Docker Desktop to enable it)");
+    return;
+  }
+  log("dev", "starting redis in Docker...");
+  const up = spawnSync("docker compose -f backend/docker-compose.yaml up -d redis", { cwd: root, shell: true, stdio: "ignore" });
+  if (up.status !== 0) {
+    log("dev", "could not start redis with docker compose, Telegram delivery is off");
+    return;
+  }
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if (await isPortBusy(REDIS_PORT)) {
+      log("dev", `redis is up on port ${REDIS_PORT}`);
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  log("dev", "redis container started but port 6379 is not answering yet");
 }
 
 function stopLeftovers() {
@@ -208,25 +241,42 @@ async function main() {
 
   run("migrate", "npx prisma migrate deploy", backendDir, backendEnv);
 
+  await ensureRedis();
+
+  // The frontend starts only once the backend answers; before that every request would fail with
+  // ECONNREFUSED and look like a bug. Compiling takes up to a minute.
+  let frontendStarted = false;
+  let waitTimer = null;
+  const startFrontend = () => {
+    if (frontendStarted || stopping) return;
+    frontendStarted = true;
+    clearTimeout(waitTimer);
+    start("frontend", "npm run dev -- --strictPort", frontendDir, {
+      ...process.env,
+      BACKEND_URL: `http://localhost:${BACKEND_PORT}`,
+    });
+    log("dev", "open http://localhost:5173  (Ctrl+C stops everything)");
+  };
+
+  log("dev", "waiting for the backend to compile and start (up to a minute)...");
   const backend = start("backend", "npx nest start --watch", backendDir, backendEnv);
   backend.stdout.on("data", (data) => {
     if (String(data).includes("successfully started")) {
       log("dev", "backend is ready");
+      startFrontend();
     }
   });
-
-  start("frontend", "npm run dev -- --strictPort", frontendDir, {
-    ...process.env,
-    BACKEND_URL: `http://localhost:${BACKEND_PORT}`,
-  });
+  waitTimer = setTimeout(() => {
+    if (frontendStarted) return;
+    log("dev", "the backend has not started after 3 minutes, check the [backend] lines above; starting the frontend anyway");
+    startFrontend();
+  }, BACKEND_WAIT_MS);
 
   if (withBot && existsSync(join(notifierDir, "config", ".env"))) {
     start("bot", "python main.py", notifierDir);
   } else if (withBot) {
     log("dev", "bot skipped: notifier/config/.env not found (copy config/.env.example)");
   }
-
-  log("dev", "open http://localhost:5173  (Ctrl+C stops everything)");
 }
 
 main().catch((error) => {

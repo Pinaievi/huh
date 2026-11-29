@@ -3,11 +3,12 @@ import type { ReactNode } from "react";
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from "../api/notifications";
 import type { AppNotification } from "../api/notifications";
 import { useAuth } from "../auth/AuthContext";
-import { unreadCount } from "../lib/notifications";
+import { isOwnAction, unreadCount } from "../lib/notifications";
 
 const REFRESH_MS = 60_000;
 
 interface NotificationsValue {
+  /** What the person sees: notifications about their own actions are left out. */
   items: AppNotification[];
   unread: number;
   /** True until the first answer (or failure) arrives. */
@@ -85,9 +86,13 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     }
   }, [refresh]);
 
+  // Telling people what they did themselves (assigning a task to themselves) is noise.
+  // The records stay on the server; they are only hidden here, and marking all as read still covers them.
+  const visible = useMemo(() => items.filter((item) => !isOwnAction(item, userId)), [items, userId]);
+
   const value = useMemo<NotificationsValue>(
-    () => ({ items, unread: unreadCount(items), loading, error, refresh, markRead, markAllRead }),
-    [items, loading, error, refresh, markRead, markAllRead],
+    () => ({ items: visible, unread: unreadCount(visible), loading, error, refresh, markRead, markAllRead }),
+    [visible, loading, error, refresh, markRead, markAllRead],
   );
 
   return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>;
