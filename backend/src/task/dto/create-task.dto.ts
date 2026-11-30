@@ -10,6 +10,7 @@ export const createTaskSchema = z.object({
   title: z.string().min(1).optional(),
   description: z.string().optional(),
   estimateMinutes: int32.nonnegative().nullable().optional(),
+  deadline: z.string().datetime().nullable().optional(),
   position: int32.nonnegative().optional(),
 });
 

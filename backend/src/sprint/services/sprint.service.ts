@@ -15,6 +15,7 @@ import {
   AdvisoryLockNamespace,
   lockAdvisory,
 } from "src/shared/utils/advisory-lock";
+import { sameJsonValue } from "src/shared/utils/json-value";
 import { CreateSprintDto } from "../dto/create-sprint.dto";
 import { UpdateSprintDto } from "../dto/update-sprint.dto";
 
@@ -92,21 +93,57 @@ export class SprintService {
         );
         const saved = await transaction.sprint.update({
           where: { id: sprintId },
-          data: dto,
+          data: {
+            ...dto,
+            ...(dto.endDate !== undefined &&
+            !sameJsonValue(sprint.endDate, dto.endDate)
+              ? { endingSoonSentAt: null }
+              : {}),
+          },
           select: sprintSelect,
         });
-        return { saved, previousStatus: sprint.status };
+        const report =
+          dto.status === SprintStatus.COMPLETED &&
+          sprint.status !== SprintStatus.COMPLETED
+            ? await this.saveReport(transaction, boardId, saved)
+            : null;
+        return { saved, report };
       },
     );
 
-    if (
-      dto.status === SprintStatus.COMPLETED &&
-      updated.previousStatus !== SprintStatus.COMPLETED
-    ) {
-      await this.notifySprintFinished(boardId, updated.saved);
+    if (updated.report) {
+      await this.notifySprintFinished(boardId, updated.saved, updated.report);
     }
 
     return updated.saved;
+  }
+
+  async getReport(boardId: number, sprintId: number) {
+    const sprint = await this.prismaService.sprint.findFirst({
+      where: { id: sprintId, boardId },
+      select: {
+        report: {
+          select: { payload: true, createdAt: true },
+        },
+      },
+    });
+
+    if (!sprint) {
+      throw new NotFoundException("Sprint not found");
+    }
+    if (
+      !sprint.report ||
+      typeof sprint.report.payload !== "object" ||
+      sprint.report.payload === null ||
+      Array.isArray(sprint.report.payload)
+    ) {
+      throw new NotFoundException("Sprint report not found");
+    }
+
+    return {
+      ...sprint.report.payload,
+      createdAt: sprint.report.createdAt,
+    };
   }
 
   async delete(boardId: number, sprintId: number): Promise<void> {
@@ -114,23 +151,72 @@ export class SprintService {
     await this.prismaService.sprint.delete({ where: { id: sprintId } });
   }
 
+  private async saveReport(
+    transaction: Prisma.TransactionClient,
+    boardId: number,
+    sprint: {
+      id: number;
+      name: string | null;
+      startDate: Date | null;
+      endDate: Date | null;
+    },
+  ) {
+    const tasks = await transaction.task.findMany({
+      where: { boardId, sprintId: sprint.id },
+      select: {
+        id: true,
+        title: true,
+        estimateMinutes: true,
+        spentMinutes: true,
+        column: { select: { kind: true } },
+      },
+      orderBy: { id: "asc" },
+    });
+    const doneTasks = tasks.filter(
+      (task) => task.column.kind === BoardColumnKind.DONE,
+    ).length;
+    const payload = {
+      sprintId: sprint.id,
+      boardId,
+      name: sprint.name,
+      startDate: sprint.startDate?.toISOString() ?? null,
+      endDate: sprint.endDate?.toISOString() ?? null,
+      totalTasks: tasks.length,
+      doneTasks,
+      notDoneTasks: tasks.length - doneTasks,
+      estimateMinutes: tasks.reduce(
+        (sum, task) => sum + (task.estimateMinutes ?? 0),
+        0,
+      ),
+      spentMinutes: tasks.reduce((sum, task) => sum + task.spentMinutes, 0),
+      tasks: tasks.map((task) => ({
+        id: task.id,
+        title: task.title,
+        estimateMinutes: task.estimateMinutes,
+        spentMinutes: task.spentMinutes,
+        completed: task.column.kind === BoardColumnKind.DONE,
+        columnKind: task.column.kind,
+      })),
+    };
+
+    await transaction.sprintReport.upsert({
+      where: { sprintId: sprint.id },
+      create: { sprintId: sprint.id, payload },
+      update: { payload, createdAt: new Date() },
+    });
+
+    return payload;
+  }
+
   private async notifySprintFinished(
     boardId: number,
     sprint: { id: number; name: string | null },
+    stats: { doneTasks: number; notDoneTasks: number },
   ) {
-    const [tasks, members] = await Promise.all([
-      this.prismaService.task.findMany({
-        where: { boardId, sprintId: sprint.id },
-        select: { column: { select: { kind: true } } },
-      }),
-      this.prismaService.boardMember.findMany({
-        where: { boardId },
-        select: { userId: true },
-      }),
-    ]);
-    const done = tasks.filter(
-      (task) => task.column.kind === BoardColumnKind.DONE,
-    ).length;
+    const members = await this.prismaService.boardMember.findMany({
+      where: { boardId },
+      select: { userId: true },
+    });
 
     await Promise.all(
       members.map((member) =>
@@ -140,8 +226,8 @@ export class SprintService {
           {
             sprint_id: sprint.id,
             sprint_name: sprint.name,
-            done,
-            not_done: tasks.length - done,
+            done: stats.doneTasks,
+            not_done: stats.notDoneTasks,
           },
         ),
       ),

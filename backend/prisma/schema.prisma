@@ -45,6 +45,9 @@ enum SprintStatus {
 enum NotificationType {
   TASK_CHANGED
   SPRINT_FINISHED
+  TASK_DEADLINE_SOON
+  TASK_OVERDUE
+  SPRINT_ENDING_SOON
 
   @@map("notification_type")
 }
@@ -180,14 +183,30 @@ model Sprint {
   startDate DateTime?    @map("start_date") @db.Date
   endDate   DateTime?    @map("end_date") @db.Date
   status    SprintStatus @default(PLANNED)
+  /// нагадування про кінець надсилається один раз
+  endingSoonSentAt DateTime? @map("ending_soon_sent_at")
   createdAt DateTime     @default(now()) @map("created_at")
   updatedAt DateTime     @updatedAt @map("updated_at")
 
-  board Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
-  tasks Task[]
+  board  Board         @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  tasks  Task[]
+  report SprintReport?
 
   @@index([boardId])
+  @@index([status, endDate])
   @@map("sprints")
+}
+
+/// знімок статистики на момент завершення; пізні правки задач його не змінюють
+model SprintReport {
+  id        Int      @id @default(autoincrement())
+  sprintId  Int      @unique @map("sprint_id")
+  payload   Json     @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at")
+
+  sprint Sprint @relation(fields: [sprintId], references: [id], onDelete: Cascade)
+
+  @@map("sprint_reports")
 }
 
 model Task {
@@ -206,6 +225,10 @@ model Task {
   estimateMinutes Int?      @map("estimate_minutes")
   /// для аналітики спринту
   spentMinutes    Int       @default(0) @map("spent_minutes")
+  /// дедлайн; нагадування «скоро» і «прострочено» надсилаються по одному разу
+  deadline             DateTime?
+  deadlineSoonSentAt   DateTime? @map("deadline_soon_sent_at")
+  overdueSentAt        DateTime? @map("overdue_sent_at")
   /// порядок у стовпчику
   position        Int       @default(0)
   completedAt     DateTime? @map("completed_at")
@@ -227,6 +250,7 @@ model Task {
   @@index([sprintId])
   @@index([creatorId])
   @@index([parentTaskId])
+  @@index([deadline])
   @@unique([columnId, position])
   @@map("tasks")
 }
@@ -251,7 +275,9 @@ model Notification {
   userId    Int                 @map("user_id")
   type      NotificationType?
   /// TASK_CHANGED: { task_id, task_title, changed_by, changes: { field: [old, new] } }
+  /// TASK_DEADLINE_SOON, TASK_OVERDUE: { board_id, board_name, task_id, task_title, deadline }
   /// SPRINT_FINISHED: { sprint_id, sprint_name, done, not_done }
+  /// SPRINT_ENDING_SOON: { board_id, board_name, sprint_id, sprint_name, end_date }
   payload   Json?               @db.JsonB
   channel   NotificationChannel?
   /// FAILED у telegram => дублюємо на WEB
