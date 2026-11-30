@@ -22,6 +22,9 @@ export interface Task {
   description: string | null;
   estimateMinutes: number | null;
   spentMinutes: number;
+  createdAt: string;
+  /** Set by the server while the task is in a Done column. */
+  completedAt: string | null;
   position: number;
   assignees: Assignee[];
 }

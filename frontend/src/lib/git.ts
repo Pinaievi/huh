@@ -9,6 +9,10 @@ export const repoName = (repo: Pick<Repository, "owner" | "name">): string =>
 
 export const shortSha = (sha: string): string => sha.slice(0, 7);
 
+/** The commit's page on GitHub. Built from owner and name, so it can only ever point at github.com. */
+export const commitUrl = (repo: Pick<Repository, "owner" | "name">, sha: string): string =>
+  `https://github.com/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/commit/${encodeURIComponent(sha)}`;
+
 export function firstLine(message: string | null): string {
   const line = (message ?? "").split(/\r?\n/, 1)[0]?.trim() ?? "";
   return line === "" ? "(no message)" : line;

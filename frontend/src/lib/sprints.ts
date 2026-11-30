@@ -170,6 +170,41 @@ export function deadlineLabel(deadline: Deadline): string {
   return deadline.days > 0 ? `in ${days} ${unit}` : `${days} ${unit} overdue`;
 }
 
+export interface SprintEndNotice {
+  tone: "soon" | "today" | "overdue";
+  message: string;
+}
+
+/**
+ * What to say about the running sprint's end date: it ends tomorrow, today, or is past it.
+ * Returns null while there is more than a day left, and for sprints that are not running.
+ */
+export function sprintEndNotice(sprint: Sprint, today: string, unfinished: number): SprintEndNotice | null {
+  if (sprint.status !== "ACTIVE" || !sprint.endDate) return null;
+  const days = dayNumber(sprint.endDate) - dayNumber(today);
+  if (days > 1) return null;
+
+  const name = sprintName(sprint);
+  const rest =
+    unfinished === 0
+      ? "All its tasks are done."
+      : `${unfinished} ${unfinished === 1 ? "task is" : "tasks are"} not done.`;
+  if (days === 1) return { tone: "soon", message: `${name} ends tomorrow. ${rest}` };
+  if (days === 0) return { tone: "today", message: `${name} ends today. ${rest}` };
+  const ago = days === -1 ? "yesterday" : `${-days} days ago`;
+  return { tone: "overdue", message: `${name} ended ${ago} and is still running. ${rest}` };
+}
+
+/** "3 days left", "ends today", "2 days overdue" for the end date of the running sprint. */
+export function timeLeftLabel(end: string | null, today: string): string | null {
+  if (!end) return null;
+  const days = dayNumber(end) - dayNumber(today);
+  if (days === 0) return "ends today";
+  const count = Math.abs(days);
+  const unit = count === 1 ? "day" : "days";
+  return days > 0 ? `${count} ${unit} left` : `${count} ${unit} overdue`;
+}
+
 export interface SprintFolder {
   key: string;
   /** `null` is the folder of tasks that are not in any sprint. */

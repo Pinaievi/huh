@@ -54,7 +54,8 @@ export interface BoardContext {
   sprints: Sprint[];
   activeSprint: Sprint | undefined;
   saveSprint(sprint: Sprint | null, input: SprintInput): Promise<string | null>;
-  setSprintStatus(sprint: Sprint, status: SprintStatus): Promise<void>;
+  /** Resolves to false when the server refused the change. */
+  setSprintStatus(sprint: Sprint, status: SprintStatus): Promise<boolean>;
   deleteSprint(sprint: Sprint): Promise<string | null>;
 }
 
@@ -369,9 +370,11 @@ export function useBoard(boardId: number) {
   const setSprintStatus = useCallback(
     async (sprint: Sprint, status: SprintStatus) => {
       setActionError(null);
+      let changed = true;
       try {
         await updateSprint(boardId, sprint.id, { status });
       } catch (e) {
+        changed = false;
         setActionError(errorText(e, "Could not change the sprint status."));
       }
       try {
@@ -379,6 +382,7 @@ export function useBoard(boardId: number) {
       } catch {
         setActionError("Could not refresh the sprints.");
       }
+      return changed;
     },
     [boardId],
   );

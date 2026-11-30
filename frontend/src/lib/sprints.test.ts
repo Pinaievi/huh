@@ -9,6 +9,8 @@ import {
   chartLabel,
   daysLeft,
   deadlineLabel,
+  sprintEndNotice,
+  timeLeftLabel,
   endForWeeks,
   formatDateRange,
   formatDay,
@@ -48,6 +50,8 @@ const task = (
   description: null,
   estimateMinutes,
   spentMinutes,
+  createdAt: "2026-11-01T00:00:00.000Z",
+  completedAt: null,
   position: id,
   assignees: [],
 });
@@ -276,5 +280,56 @@ describe("deadlines and folders", () => {
     const folders = sprintFolders([task(1, 1, null, null)], []);
     expect(folders).toHaveLength(1);
     expect(folders[0]?.tasks).toHaveLength(1);
+  });
+});
+
+describe("sprintEndNotice", () => {
+  const running = {
+    id: 1,
+    name: "Sprint 1",
+    startDate: "2026-11-16T00:00:00.000Z",
+    endDate: "2026-11-30T00:00:00.000Z",
+    status: "ACTIVE" as const,
+  };
+
+  it("stays quiet while more than a day is left", () => {
+    expect(sprintEndNotice(running, "2026-11-28", 3)).toBeNull();
+  });
+
+  it("warns the day before and on the day", () => {
+    expect(sprintEndNotice(running, "2026-11-29", 3)).toEqual({
+      tone: "soon",
+      message: "Sprint 1 ends tomorrow. 3 tasks are not done.",
+    });
+    expect(sprintEndNotice(running, "2026-11-30", 1)).toEqual({
+      tone: "today",
+      message: "Sprint 1 ends today. 1 task is not done.",
+    });
+  });
+
+  it("says how long the sprint is overdue", () => {
+    expect(sprintEndNotice(running, "2026-12-01", 0)?.message).toBe(
+      "Sprint 1 ended yesterday and is still running. All its tasks are done.",
+    );
+    expect(sprintEndNotice(running, "2026-12-04", 2)).toEqual({
+      tone: "overdue",
+      message: "Sprint 1 ended 4 days ago and is still running. 2 tasks are not done.",
+    });
+  });
+
+  it("ignores sprints that are not running or have no end date", () => {
+    expect(sprintEndNotice({ ...running, status: "COMPLETED" }, "2026-12-10", 1)).toBeNull();
+    expect(sprintEndNotice({ ...running, status: "PLANNED" }, "2026-12-10", 1)).toBeNull();
+    expect(sprintEndNotice({ ...running, endDate: null }, "2026-12-10", 1)).toBeNull();
+  });
+});
+
+describe("timeLeftLabel", () => {
+  it("counts days left, today and overdue", () => {
+    expect(timeLeftLabel("2026-11-30T00:00:00.000Z", "2026-11-27")).toBe("3 days left");
+    expect(timeLeftLabel("2026-11-30T00:00:00.000Z", "2026-11-29")).toBe("1 day left");
+    expect(timeLeftLabel("2026-11-30T00:00:00.000Z", "2026-11-30")).toBe("ends today");
+    expect(timeLeftLabel("2026-11-30T00:00:00.000Z", "2026-12-02")).toBe("2 days overdue");
+    expect(timeLeftLabel(null, "2026-12-02")).toBeNull();
   });
 });

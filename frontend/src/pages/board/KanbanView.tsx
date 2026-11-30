@@ -24,7 +24,7 @@ import { ColumnHeader } from "../../components/ColumnHeader";
 import { Icon } from "../../components/Icon";
 import { useBoardContext } from "../../hooks/useBoard";
 import { sortedByPosition } from "../../lib/moveTask";
-import { daysLeft, formatDateRange, localToday, sprintName } from "../../lib/sprints";
+import { formatDateRange, localToday, sprintEndNotice, sprintName, timeLeftLabel } from "../../lib/sprints";
 import { columnTone, toneStyle, userTone } from "../../lib/tone";
 
 const MAX_SEGMENTS = 12;
@@ -307,7 +307,9 @@ export function KanbanView() {
   const outside = allTasks.length - sprintAll.length;
   const doneIds = new Set(columns.filter((c) => c.kind === "DONE").map((c) => c.id));
   const done = sprintAll.filter((task) => doneIds.has(task.columnId)).length;
-  const left = activeSprint ? daysLeft(activeSprint.endDate, localToday()) : null;
+  const today = localToday();
+  const left = activeSprint ? timeLeftLabel(activeSprint.endDate, today) : null;
+  const endNotice = activeSprint ? sprintEndNotice(activeSprint, today, sprintAll.length - done) : null;
 
   const onDragStart = (event: DragStartEvent) => {
     const data = event.active.data.current;
@@ -369,11 +371,7 @@ export function KanbanView() {
             <p className="board-sprint mono">
               {sprintName(activeSprint)}
               <span>{formatDateRange(activeSprint.startDate, activeSprint.endDate)}</span>
-              {left !== null && (
-                <span>
-                  {left} {left === 1 ? "day" : "days"} left
-                </span>
-              )}
+              {left !== null && <span>{left}</span>}
             </p>
           )}
         </div>
@@ -382,6 +380,14 @@ export function KanbanView() {
           <Progress done={done} total={sprintAll.length} />
         </div>
       </div>
+
+      {endNotice && (
+        <div className="sprint-notice" role="status" data-tone={endNotice.tone}>
+          <Icon name="clock" size={16} />
+          <span>{endNotice.message}</span>
+          {isOwner && <Link to={`/boards/${board.id}/sprints`}>Go to Sprints</Link>}
+        </div>
+      )}
 
       {!activeSprint && (
         <section className="sprint-card sprint-empty" aria-label="No active sprint">

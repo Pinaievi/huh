@@ -2,8 +2,10 @@ import { useMemo, useState } from "react";
 import type { Sprint } from "../../api/sprints";
 import { Icon } from "../../components/Icon";
 import { SprintDialog } from "../../components/SprintDialog";
+import { SprintReportDialog } from "../../components/SprintReportDialog";
 import { useBoardContext } from "../../hooks/useBoard";
 import { formatHours } from "../../lib/estimate";
+import { buildSprintReport } from "../../lib/sprintReport";
 import {
   barHeight,
   chartLabel,
@@ -26,6 +28,8 @@ export function SprintsView() {
   const { board, columns, allTasks, sprints, isOwner, saveSprint, setSprintStatus, deleteSprint } =
     useBoardContext();
   const [dialog, setDialog] = useState<DialogState>(null);
+  const [reportId, setReportId] = useState<number | null>(null);
+  const reportSprint = sprints.find((sprint) => sprint.id === reportId);
 
   const active = useMemo(() => sortNewestFirst(sprints.filter((s) => s.status === "ACTIVE")), [sprints]);
   const planned = useMemo(() => sortOldestFirst(sprints.filter((s) => s.status === "PLANNED")), [sprints]);
@@ -36,12 +40,13 @@ export function SprintsView() {
   const chartRows = [...pastRows].reverse().slice(-CHART_BARS);
   const chartMax = Math.max(0, ...chartRows.flatMap((row) => [row.stats.plannedMinutes, row.stats.spentMinutes]));
 
-  const complete = (sprint: Sprint) => {
+  const complete = async (sprint: Sprint) => {
     const stats = sprintStats(sprint.id, allTasks, columns);
     const left = stats.total - stats.done;
     const note = left > 0 ? ` ${left} unfinished ${left === 1 ? "task stays" : "tasks stay"} in this sprint.` : "";
     if (!window.confirm(`Complete ${sprintName(sprint)}?${note}`)) return;
-    void setSprintStatus(sprint, "COMPLETED");
+    // The owner gets the report as soon as the sprint is closed.
+    if (await setSprintStatus(sprint, "COMPLETED")) setReportId(sprint.id);
   };
 
   const hasActive = active.length > 0;
@@ -85,7 +90,7 @@ export function SprintsView() {
                   <button className="button button-secondary button-header" type="button" onClick={() => setDialog({ sprint })}>
                     Edit
                   </button>
-                  <button className="button button-header" type="button" onClick={() => complete(sprint)}>
+                  <button className="button button-header" type="button" onClick={() => void complete(sprint)}>
                     Complete sprint
                   </button>
                 </div>
@@ -199,6 +204,7 @@ export function SprintsView() {
                 <span className="col-num">Planned</span>
                 <span className="col-num">Actual</span>
                 <span className="col-result">Result</span>
+                <span className="col-report" />
               </div>
               {pastRows.length === 0 && <p className="muted small member-empty">No completed sprints yet.</p>}
               {pastRows.map(({ sprint, stats }) => (
@@ -221,6 +227,16 @@ export function SprintsView() {
                     {stats.spentMinutes > 0 ? formatHours(stats.spentMinutes) : "—"}
                   </span>
                   <span className="col-result mono">{resultLabel(stats.plannedMinutes, stats.spentMinutes)}</span>
+                  <span className="col-report">
+                    <button
+                      className="button button-secondary button-small"
+                      type="button"
+                      aria-label={`Report of ${sprintName(sprint)}`}
+                      onClick={() => setReportId(sprint.id)}
+                    >
+                      Report
+                    </button>
+                  </span>
                 </div>
               ))}
             </div>
@@ -268,6 +284,13 @@ export function SprintsView() {
           </div>
         </section>
       </div>
+
+      {reportSprint && (
+        <SprintReportDialog
+          report={buildSprintReport(board.name ?? `Board ${board.id}`, reportSprint, allTasks, columns)}
+          onClose={() => setReportId(null)}
+        />
+      )}
 
       {dialog && (
         <SprintDialog

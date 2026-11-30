@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { listTaskCommits, unlinkCommit } from "../api/github";
-import type { Commit } from "../api/github";
+import { listRepositories, listTaskCommits, unlinkCommit } from "../api/github";
+import type { Commit, Repository } from "../api/github";
 import { errorText } from "../hooks/useBoard";
 import { firstLine, shortSha } from "../lib/git";
+import { CommitSha } from "./CommitSha";
 import { Icon } from "./Icon";
 
 interface TaskCommitsProps {
@@ -14,6 +15,20 @@ interface TaskCommitsProps {
 export function TaskCommits({ boardId, taskId, canUnlink }: TaskCommitsProps) {
   const [commits, setCommits] = useState<Commit[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [repositories, setRepositories] = useState<Repository[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    // Only needed for the links to GitHub: without them the commits are still listed.
+    listRepositories(boardId)
+      .then((data) => {
+        if (!cancelled) setRepositories(data);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [boardId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -50,7 +65,10 @@ export function TaskCommits({ boardId, taskId, canUnlink }: TaskCommitsProps) {
         <ul className="task-commits">
           {commits.map((commit) => (
             <li key={commit.id} data-commit-id={commit.id}>
-              <span className="mono">{shortSha(commit.sha)}</span>
+              <CommitSha
+                sha={commit.sha}
+                repository={repositories.find((repository) => repository.id === commit.repositoryId)}
+              />
               <span className="task-commit-message" title={commit.message ?? undefined}>
                 {firstLine(commit.message)}
               </span>

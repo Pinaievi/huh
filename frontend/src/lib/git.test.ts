@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstLine, formatWhen, isGithubUrl, repoName, shortSha, timeAgo } from "./git";
+import { commitUrl, firstLine, formatWhen, isGithubUrl, repoName, shortSha, timeAgo } from "./git";
 
 describe("isGithubUrl", () => {
   it("accepts repository urls", () => {
@@ -21,6 +21,12 @@ describe("commit text", () => {
   it("shortens a sha", () => {
     expect(shortSha("0123456789abcdef")).toBe("0123456");
     expect(shortSha("abc")).toBe("abc");
+  });
+
+  it("links to the commit on GitHub with the full sha", () => {
+    expect(commitUrl({ owner: "octocat", name: "Hello-World" }, "0123456789abcdef")).toBe(
+      "https://github.com/octocat/Hello-World/commit/0123456789abcdef",
+    );
   });
 
   it("takes the first line of a message", () => {

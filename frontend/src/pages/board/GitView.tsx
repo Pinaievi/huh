@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import type { Commit, Repository } from "../../api/github";
+import { CommitSha } from "../../components/CommitSha";
 import { Icon } from "../../components/Icon";
 import { LinkCommitDialog } from "../../components/LinkCommitDialog";
 import { TokenDialog } from "../../components/TokenDialog";
@@ -240,7 +241,11 @@ export function GitView() {
               )}
               {git.commits.map((commit) => (
                 <div key={commit.id} className="commit-row" data-commit-id={commit.id}>
-                  <span className="mono commit-sha">{shortSha(commit.sha)}</span>
+                  <CommitSha
+                    className="commit-sha"
+                    sha={commit.sha}
+                    repository={repositories.find((repository) => repository.id === commit.repositoryId)}
+                  />
                   <div className="commit-body">
                     <div className="commit-message" title={commit.message ?? undefined}>
                       {firstLine(commit.message)}
