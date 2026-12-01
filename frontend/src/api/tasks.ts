@@ -22,6 +22,8 @@ export interface Task {
   description: string | null;
   estimateMinutes: number | null;
   spentMinutes: number;
+  /** UTC date and time, or null without a deadline. */
+  deadline: string | null;
   createdAt: string;
   /** Set by the server while the task is in a Done column. */
   completedAt: string | null;
@@ -33,6 +35,8 @@ export type TaskChanges = {
   title?: string;
   description?: string | null;
   estimateMinutes?: number | null;
+  spentMinutes?: number;
+  deadline?: string | null;
   sprintId?: number | null;
 };
 

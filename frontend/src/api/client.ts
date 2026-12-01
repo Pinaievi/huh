@@ -39,6 +39,8 @@ async function send(method: string, path: string, body?: Json): Promise<Response
   return fetch(`/api${path}`, {
     method,
     credentials: "include",
+    // Board data changes all the time: always ask the server, never answer from the browser cache.
+    cache: "no-store",
     headers: body ? { "Content-Type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -74,7 +76,17 @@ export async function api<T = void>(method: string, path: string, body?: Json): 
     }
   }
 
-  const data = await readBody(response);
+  let data = await readBody(response);
+  // Every GET returns JSON, so a successful but empty answer is broken. Passing it on as
+  // `undefined` would crash the page that expects a list, so ask once more and then give up.
+  if (method === "GET" && response.ok && data === undefined) {
+    console.warn(`Empty answer (${response.status}) to GET /api${path}, asking again.`);
+    response = await send(method, path, body);
+    data = await readBody(response);
+    if (response.ok && data === undefined) {
+      throw new ApiError(502, "The server sent an empty answer.");
+    }
+  }
   if (!response.ok) {
     throw new ApiError(response.status, errorMessage(data, response.status));
   }

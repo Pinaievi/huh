@@ -113,6 +113,36 @@ describe("describeNotification", () => {
   });
 });
 
+describe("new tasks and ending sprints", () => {
+  it("says a task was created, not updated", () => {
+    const n = make({
+      payload: { task_id: 7, task_title: "Fix login", changed_by: 1, changes: { title: [null, "Fix login"], columnId: [null, 3] } },
+    });
+    expect(describeNotification(n, 2)).toEqual({ title: "A task was created", text: "Fix login", kind: "task" });
+  });
+
+  it("does not list the completion time next to the status", () => {
+    const n = make({
+      payload: { task_id: 7, task_title: "T", changes: { columnId: [1, 2], completedAt: [null, "2026-12-01T10:00:00.000Z"] } },
+    });
+    expect(describeNotification(n, 2).text).toBe("T · changed: status");
+  });
+
+  it("describes a sprint that is ending, with the calendar day it ends on", () => {
+    const n = make({
+      type: "SPRINT_ENDING_SOON",
+      payload: { board_id: 4, board_name: "Main", sprint_id: 3, sprint_name: "S3", end_date: "2026-12-02T00:00:00.000Z" },
+    });
+    expect(describeNotification(n, 2)).toEqual({ title: "A sprint is ending", text: "S3 · ends Dec 2 · Main", kind: "sprint" });
+    expect(notificationTarget(n)).toEqual({ kind: "sprint", sprintId: 3, boardId: 4 });
+  });
+
+  it("copes with an ending sprint without a name or date", () => {
+    const n = make({ type: "SPRINT_ENDING_SOON", payload: { sprint_id: 3, sprint_name: null } });
+    expect(describeNotification(n, 2).text).toBe("Sprint 3");
+  });
+});
+
 describe("isOwnAction", () => {
   it("is true only when the author of the change is the reader", () => {
     const n = make({ payload: { changed_by: 2, changes: { userId: [null, 2] } } });

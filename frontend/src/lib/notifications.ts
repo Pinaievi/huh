@@ -70,7 +70,16 @@ function describeTaskChange(payload: Record<string, unknown>, userId: number | n
     }
   }
 
-  const fields = Object.keys(changes).map((key) => FIELD_LABELS[key] ?? key);
+  // A new task is reported as a change from nothing, and every task starts in a column.
+  const column = changes.columnId;
+  if (Array.isArray(column) && column[0] === null && column[1] !== null) {
+    return { title: "A task was created", text: `${task}${boardSuffix(payload)}`, kind: "task" };
+  }
+
+  // `completedAt` only follows the move into or out of Done, which "status" already says.
+  const fields = Object.keys(changes)
+    .filter((key) => key !== "completedAt")
+    .map((key) => FIELD_LABELS[key] ?? key);
   const changed = fields.length > 0 ? ` · changed: ${fields.join(", ")}` : "";
   return { title: "A task was updated", text: `${task}${changed}${boardSuffix(payload)}`, kind: "task" };
 }
@@ -86,14 +95,27 @@ function describeDeadline(payload: Record<string, unknown>, overdue: boolean): N
   };
 }
 
+/** The sprint a payload is about, e.g. "Sprint 3". */
+function sprintLabel(payload: Record<string, unknown>): string {
+  const name = typeof payload.sprint_name === "string" ? payload.sprint_name.trim() : "";
+  if (name) return name;
+  const id = positiveInt(payload.sprint_id);
+  return id !== null ? `Sprint ${id}` : "A sprint";
+}
+
+function describeSprintEnding(payload: Record<string, unknown>): NotificationText {
+  // The end of a sprint is a calendar day stored at midnight UTC, so it is read in UTC:
+  // west of Greenwich the local date would be the day before.
+  const end = typeof payload.end_date === "string" ? new Date(payload.end_date) : null;
+  const when =
+    end && !Number.isNaN(end.getTime())
+      ? ` · ends ${end.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}`
+      : "";
+  return { title: "A sprint is ending", text: `${sprintLabel(payload)}${when}${boardSuffix(payload)}`, kind: "sprint" };
+}
+
 function describeSprintFinish(payload: Record<string, unknown>): NotificationText {
-  const sprintId = positiveInt(payload.sprint_id);
-  const name =
-    typeof payload.sprint_name === "string" && payload.sprint_name.trim() !== ""
-      ? payload.sprint_name.trim()
-      : sprintId !== null
-        ? `Sprint ${sprintId}`
-        : "A sprint";
+  const name = sprintLabel(payload);
   const done = typeof payload.done === "number" ? payload.done : null;
   const notDone = typeof payload.not_done === "number" ? payload.not_done : null;
   const counts = done !== null && notDone !== null ? ` · ${done} done, ${notDone} not done` : "";
@@ -112,6 +134,8 @@ export function describeNotification(notification: AppNotification, userId: numb
       return describeDeadline(payload, true);
     case "SPRINT_FINISHED":
       return describeSprintFinish(payload);
+    case "SPRINT_ENDING_SOON":
+      return describeSprintEnding(payload);
     default:
       return { title: "Notification", text: "", kind: "other" };
   }
@@ -134,7 +158,7 @@ export type NotificationTarget =
 export function notificationTarget(notification: AppNotification): NotificationTarget | null {
   const payload = payloadOf(notification);
   const boardId = positiveInt(payload.board_id);
-  if (notification.type === "SPRINT_FINISHED") {
+  if (notification.type === "SPRINT_FINISHED" || notification.type === "SPRINT_ENDING_SOON") {
     const sprintId = positiveInt(payload.sprint_id);
     return sprintId === null ? null : { kind: "sprint", sprintId, boardId };
   }

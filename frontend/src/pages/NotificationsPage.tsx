@@ -98,7 +98,9 @@ export function NotificationsPage() {
           <div className="notification-empty">
             <Icon name="bell" size={24} />
             <p>No notifications yet.</p>
-            <p className="muted small">You will see it here when a task is assigned to you or a sprint of your board finishes.</p>
+            <p className="muted small">
+              You will see it here when tasks on your boards change, a deadline gets close, or a sprint is ending.
+            </p>
           </div>
         ) : (
           <ul className="notification-list" aria-label="Notifications">

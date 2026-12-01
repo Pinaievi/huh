@@ -23,6 +23,7 @@ import { AddColumn } from "../../components/AddColumn";
 import { ColumnHeader } from "../../components/ColumnHeader";
 import { Icon } from "../../components/Icon";
 import { useBoardContext } from "../../hooks/useBoard";
+import { deadlineState, formatDeadline } from "../../lib/deadline";
 import { sortedByPosition } from "../../lib/moveTask";
 import { formatDateRange, localToday, sprintEndNotice, sprintName, timeLeftLabel } from "../../lib/sprints";
 import { columnTone, toneStyle, userTone } from "../../lib/tone";
@@ -124,12 +125,22 @@ interface CardProps {
 
 function TaskCardBody({ task, canDelete, onDelete }: Omit<CardProps, "canMove" | "onOpen">) {
   const assignee = assigneeOf(task);
+  const state = deadlineState(task.deadline, task.completedAt);
 
   return (
     <>
-      <button className="card-title" type="button">
-        {task.title ?? `Task ${task.id}`}
-      </button>
+      <div className="card-main">
+        <button className="card-title" type="button">
+          {task.title ?? `Task ${task.id}`}
+        </button>
+        {state !== null && (
+          <span className="deadline card-deadline mono" data-state={state}>
+            <Icon name="clock" size={12} />
+            {formatDeadline(task.deadline)}
+            {state === "overdue" && <span className="visually-hidden"> (overdue)</span>}
+          </span>
+        )}
+      </div>
       <div className="card-side">
         {assignee && (
           <span className="avatar" style={toneStyle(userTone(assignee.id))}>

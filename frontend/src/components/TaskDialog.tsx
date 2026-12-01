@@ -9,6 +9,7 @@ import { pickerOrder, sprintOptionLabel } from "../lib/sprints";
 import { Icon } from "./Icon";
 import { TaskCommits } from "./TaskCommits";
 import { formatEstimate, hoursInputToMinutes, minutesToHoursInput } from "../lib/estimate";
+import { deadlineState, formatDeadline, fromDeadlineInputs, toDeadlineInputs } from "../lib/deadline";
 
 interface TaskDialogProps {
   boardId: number;
@@ -45,6 +46,9 @@ export function TaskDialog({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [hours, setHours] = useState("");
+  const [spentHours, setSpentHours] = useState("");
+  const [deadlineDate, setDeadlineDate] = useState("");
+  const [deadlineTime, setDeadlineTime] = useState("");
   const [sprintValue, setSprintValue] = useState("");
   const [assigneeValue, setAssigneeValue] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +82,10 @@ export function TaskDialog({
     setTitle(task.title ?? "");
     setDescription(task.description ?? "");
     setHours(minutesToHoursInput(task.estimateMinutes));
+    setSpentHours(task.spentMinutes > 0 ? minutesToHoursInput(task.spentMinutes) : "");
+    const deadline = toDeadlineInputs(task.deadline);
+    setDeadlineDate(deadline.date);
+    setDeadlineTime(deadline.time);
     setSprintValue(task.sprintId === null ? "" : String(task.sprintId));
     setAssigneeValue(task.assignees[0] ? String(task.assignees[0].userId) : "");
     setError(null);
@@ -97,7 +105,24 @@ export function TaskDialog({
       return;
     }
 
+    const spent = hoursInputToMinutes(spentHours);
+    if (spent === undefined) {
+      setError("Time spent must be a number of hours, 0 or more.");
+      return;
+    }
+    const deadline = fromDeadlineInputs(deadlineDate, deadlineTime);
+    if (deadline === undefined) {
+      setError("Choose a date for the deadline, or clear the time.");
+      return;
+    }
+
     const changes: TaskChanges = {};
+    // Compared as typed, so saving something else never rewrites these by rounding them.
+    if (canEdit) {
+      if ((spent ?? 0) !== task.spentMinutes) changes.spentMinutes = spent ?? 0;
+      const before = toDeadlineInputs(task.deadline);
+      if (deadlineDate !== before.date || deadlineTime !== before.time) changes.deadline = deadline;
+    }
     if (newTitle && newTitle !== (task.title ?? "")) changes.title = newTitle;
     if (description.trim() !== (task.description ?? "").trim()) {
       changes.description = description.trim() === "" ? null : description.trim();
@@ -246,6 +271,65 @@ export function TaskDialog({
                 />
               ) : (
                 <div className="side-value mono-accent">{formatEstimate(task.estimateMinutes)}</div>
+              )}
+            </div>
+
+            <div>
+              <div className="side-label">Time spent</div>
+              {editing && canEdit ? (
+                <input
+                  aria-label="Time spent in hours"
+                  inputMode="decimal"
+                  placeholder="hours"
+                  value={spentHours}
+                  onChange={(e) => setSpentHours(e.target.value)}
+                />
+              ) : (
+                <div className="side-value mono-accent">
+                  {formatEstimate(task.spentMinutes > 0 ? task.spentMinutes : null)}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <div className="side-label">Deadline</div>
+              {editing && canEdit ? (
+                <>
+                  <input
+                    type="date"
+                    aria-label="Deadline date"
+                    min="2000-01-01"
+                    max="2100-12-31"
+                    value={deadlineDate}
+                    onChange={(e) => setDeadlineDate(e.target.value)}
+                  />
+                  <input
+                    type="time"
+                    aria-label="Deadline time"
+                    value={deadlineTime}
+                    onChange={(e) => setDeadlineTime(e.target.value)}
+                  />
+                  {(deadlineDate || deadlineTime) && (
+                    <button
+                      className="link-button"
+                      type="button"
+                      onClick={() => {
+                        setDeadlineDate("");
+                        setDeadlineTime("");
+                      }}
+                    >
+                      Remove deadline
+                    </button>
+                  )}
+                </>
+              ) : (
+                <div
+                  className="side-value mono-accent deadline"
+                  data-state={deadlineState(task.deadline, task.completedAt) ?? undefined}
+                >
+                  {formatDeadline(task.deadline)}
+                  {deadlineState(task.deadline, task.completedAt) === "overdue" && " · overdue"}
+                </div>
               )}
             </div>
 

@@ -41,6 +41,33 @@ describe("api", () => {
     expect(expired).toHaveBeenCalledTimes(1);
   });
 
+  it("asks again when a GET succeeds with an empty body", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchMock = vi.fn().mockResolvedValueOnce(reply(200)).mockResolvedValueOnce(reply(200, [1]));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(api("GET", "/boards/1/members")).resolves.toEqual([1]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ cache: "no-store" });
+  });
+
+  it("fails instead of returning nothing when a GET stays empty", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchMock = vi.fn().mockImplementation(async () => reply(200));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(api("GET", "/boards/1/members")).rejects.toMatchObject({ status: 502 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("accepts an empty answer to a change", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(reply(200));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(api("DELETE", "/boards/1")).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("does not report an expired session for failed logins", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(reply(401, { message: "Invalid credentials" })));
     const expired = vi.fn();
