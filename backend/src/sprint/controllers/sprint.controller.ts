@@ -35,6 +35,14 @@ export class SprintController {
     return this.sprintService.findAll(boardId);
   }
 
+  @Get(":sprintId/report")
+  getReport(
+    @Param("boardId", ParseInt32Pipe) boardId: number,
+    @Param("sprintId", ParseInt32Pipe) sprintId: number,
+  ) {
+    return this.sprintService.getReport(boardId, sprintId);
+  }
+
   @Get(":sprintId")
   findOne(
     @Param("boardId", ParseInt32Pipe) boardId: number,

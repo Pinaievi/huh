@@ -16,6 +16,11 @@ import {
   AdvisoryLockNamespace,
   lockAdvisory,
 } from "src/shared/utils/advisory-lock";
+import {
+  JsonScalar,
+  sameJsonValue,
+  toJsonScalar,
+} from "src/shared/utils/json-value";
 import { CreateTaskDto } from "../dto/create-task.dto";
 import { UpdateTaskDto } from "../dto/update-task.dto";
 
@@ -35,6 +40,7 @@ const taskSelect = {
   description: true,
   estimateMinutes: true,
   spentMinutes: true,
+  deadline: true,
   position: true,
   completedAt: true,
   createdAt: true,
@@ -61,6 +67,24 @@ const taskSelect = {
   },
 } satisfies Prisma.TaskSelect;
 
+const CREATED_FIELDS = [
+  "title",
+  "description",
+  "columnId",
+  "sprintId",
+  "parentTaskId",
+  "estimateMinutes",
+  "deadline",
+] as const;
+
+const UPDATED_FIELDS = [
+  ...CREATED_FIELDS,
+  "spentMinutes",
+  "completedAt",
+] as const;
+
+type TaskChanges = Record<string, [JsonScalar, JsonScalar]>;
+
 @Injectable()
 export class TaskService {
   constructor(
@@ -77,52 +101,66 @@ export class TaskService {
       dto.columnId,
     );
 
-    return this.prismaService.$transaction(async (transaction) => {
-      await lockAdvisory(
-        transaction,
-        AdvisoryLockNamespace.taskPositions,
-        boardId,
-      );
-      const count = await transaction.task.count({
-        where: { boardId, columnId: dto.columnId },
-      });
-      const position = Math.min(dto.position ?? count, count);
-      const offset = count + 1_000_000;
-
-      await transaction.task.updateMany({
-        where: {
+    const created = await this.prismaService.$transaction(
+      async (transaction) => {
+        await lockAdvisory(
+          transaction,
+          AdvisoryLockNamespace.taskPositions,
           boardId,
-          columnId: dto.columnId,
-          position: { gte: position },
-        },
-        data: { position: { increment: offset } },
-      });
-      await transaction.task.updateMany({
-        where: {
-          boardId,
-          columnId: dto.columnId,
-          position: { gte: position + offset },
-        },
-        data: { position: { decrement: offset - 1 } },
-      });
+        );
+        const count = await transaction.task.count({
+          where: { boardId, columnId: dto.columnId },
+        });
+        const position = Math.min(dto.position ?? count, count);
+        const offset = count + 1_000_000;
 
-      const targetColumnKind = await transaction.boardColumn.findUniqueOrThrow({
-        where: { id: dto.columnId },
-        select: { kind: true },
-      });
+        await transaction.task.updateMany({
+          where: {
+            boardId,
+            columnId: dto.columnId,
+            position: { gte: position },
+          },
+          data: { position: { increment: offset } },
+        });
+        await transaction.task.updateMany({
+          where: {
+            boardId,
+            columnId: dto.columnId,
+            position: { gte: position + offset },
+          },
+          data: { position: { decrement: offset - 1 } },
+        });
 
-      return transaction.task.create({
-        data: {
-          boardId,
-          creatorId: userId,
-          ...dto,
-          position,
-          completedAt:
-            targetColumnKind.kind === BoardColumnKind.DONE ? new Date() : null,
-        },
-        select: taskSelect,
-      });
-    }, positionTransactionOptions);
+        const targetColumnKind =
+          await transaction.boardColumn.findUniqueOrThrow({
+            where: { id: dto.columnId },
+            select: { kind: true },
+          });
+
+        return transaction.task.create({
+          data: {
+            boardId,
+            creatorId: userId,
+            ...dto,
+            position,
+            completedAt:
+              targetColumnKind.kind === BoardColumnKind.DONE
+                ? new Date()
+                : null,
+          },
+          select: taskSelect,
+        });
+      },
+      positionTransactionOptions,
+    );
+
+    await this.notifyTaskChanged(
+      boardId,
+      userId,
+      created,
+      creationChanges(created),
+    );
+    return created;
   }
 
   async findAll(boardId: number, userId: number) {
@@ -157,143 +195,159 @@ export class TaskService {
 
     await this.ensureTaskRelations(boardId, dto, taskId);
 
-    return this.prismaService.$transaction(async (transaction) => {
-      await lockAdvisory(
-        transaction,
-        AdvisoryLockNamespace.taskPositions,
-        boardId,
-      );
-      const current = await transaction.task.findFirst({
-        where: { id: taskId, boardId },
-        select: {
-          id: true,
-          columnId: true,
-          position: true,
-          completedAt: true,
-          parentTaskId: true,
-        },
-      });
-      if (!current) {
-        throw new NotFoundException("Task not found");
-      }
+    const updated = await this.prismaService.$transaction(
+      async (transaction) => {
+        await lockAdvisory(
+          transaction,
+          AdvisoryLockNamespace.taskPositions,
+          boardId,
+        );
+        const current = await transaction.task.findFirst({
+          where: { id: taskId, boardId },
+          select: {
+            id: true,
+            columnId: true,
+            position: true,
+            completedAt: true,
+            parentTaskId: true,
+            deadline: true,
+          },
+        });
+        if (!current) {
+          throw new NotFoundException("Task not found");
+        }
 
-      const targetColumnId = dto.columnId ?? current.columnId;
-      const parentTaskId =
-        dto.parentTaskId !== undefined
-          ? dto.parentTaskId
-          : current.parentTaskId;
-      await this.ensureDoneTransition(boardId, parentTaskId, targetColumnId);
-      const targetColumnKind = await this.getColumnKind(
-        targetColumnId,
-        transaction,
-      );
-      const changingColumn = targetColumnId !== current.columnId;
-      const count = await transaction.task.count({
-        where: { boardId, columnId: targetColumnId },
-      });
-      const requestedPosition = dto.position;
-      const targetPosition = changingColumn
-        ? Math.min(requestedPosition ?? count, count)
-        : Math.min(requestedPosition ?? current.position, count - 1);
-      const offset = count + current.id + 1_000_000;
-      const temporaryPosition = -current.id;
+        const targetColumnId = dto.columnId ?? current.columnId;
+        const parentTaskId =
+          dto.parentTaskId !== undefined
+            ? dto.parentTaskId
+            : current.parentTaskId;
+        await this.ensureDoneTransition(boardId, parentTaskId, targetColumnId);
+        const targetColumnKind = await this.getColumnKind(
+          targetColumnId,
+          transaction,
+        );
+        const changingColumn = targetColumnId !== current.columnId;
+        const count = await transaction.task.count({
+          where: { boardId, columnId: targetColumnId },
+        });
+        const requestedPosition = dto.position;
+        const targetPosition = changingColumn
+          ? Math.min(requestedPosition ?? count, count)
+          : Math.min(requestedPosition ?? current.position, count - 1);
+        const offset = count + current.id + 1_000_000;
+        const temporaryPosition = -current.id;
 
-      if (changingColumn || targetPosition !== current.position) {
-        await transaction.task.update({
+        if (changingColumn || targetPosition !== current.position) {
+          await transaction.task.update({
+            where: { id: current.id },
+            data: { position: temporaryPosition },
+          });
+        }
+
+        if (changingColumn) {
+          await transaction.task.updateMany({
+            where: {
+              boardId,
+              columnId: current.columnId,
+              position: { gt: current.position },
+            },
+            data: { position: { increment: offset } },
+          });
+          await transaction.task.updateMany({
+            where: {
+              boardId,
+              columnId: current.columnId,
+              position: { gt: current.position + offset },
+            },
+            data: { position: { decrement: offset + 1 } },
+          });
+          await transaction.task.updateMany({
+            where: {
+              boardId,
+              columnId: targetColumnId,
+              position: { gte: targetPosition },
+            },
+            data: { position: { increment: offset } },
+          });
+          await transaction.task.updateMany({
+            where: {
+              boardId,
+              columnId: targetColumnId,
+              position: { gte: targetPosition + offset },
+            },
+            data: { position: { decrement: offset - 1 } },
+          });
+        } else if (targetPosition < current.position) {
+          await transaction.task.updateMany({
+            where: {
+              boardId,
+              columnId: current.columnId,
+              position: { gte: targetPosition, lt: current.position },
+            },
+            data: { position: { increment: offset } },
+          });
+          await transaction.task.updateMany({
+            where: {
+              boardId,
+              columnId: current.columnId,
+              position: {
+                gte: targetPosition + offset,
+                lt: current.position + offset,
+              },
+            },
+            data: { position: { decrement: offset - 1 } },
+          });
+        } else if (targetPosition > current.position) {
+          await transaction.task.updateMany({
+            where: {
+              boardId,
+              columnId: current.columnId,
+              position: { gt: current.position, lte: targetPosition },
+            },
+            data: { position: { increment: offset } },
+          });
+          await transaction.task.updateMany({
+            where: {
+              boardId,
+              columnId: current.columnId,
+              position: {
+                gt: current.position + offset,
+                lte: targetPosition + offset,
+              },
+            },
+            data: { position: { decrement: offset + 1 } },
+          });
+        }
+
+        return transaction.task.update({
           where: { id: current.id },
-          data: { position: temporaryPosition },
-        });
-      }
-
-      if (changingColumn) {
-        await transaction.task.updateMany({
-          where: {
-            boardId,
-            columnId: current.columnId,
-            position: { gt: current.position },
-          },
-          data: { position: { increment: offset } },
-        });
-        await transaction.task.updateMany({
-          where: {
-            boardId,
-            columnId: current.columnId,
-            position: { gt: current.position + offset },
-          },
-          data: { position: { decrement: offset + 1 } },
-        });
-        await transaction.task.updateMany({
-          where: {
-            boardId,
+          data: {
+            ...dto,
             columnId: targetColumnId,
-            position: { gte: targetPosition },
+            position: targetPosition,
+            completedAt:
+              targetColumnKind === BoardColumnKind.DONE
+                ? (current.completedAt ?? new Date())
+                : null,
+            ...(dto.deadline !== undefined &&
+            !sameJsonValue(current.deadline, dto.deadline)
+              ? { deadlineSoonSentAt: null, overdueSentAt: null }
+              : {}),
           },
-          data: { position: { increment: offset } },
+          select: taskSelect,
         });
-        await transaction.task.updateMany({
-          where: {
-            boardId,
-            columnId: targetColumnId,
-            position: { gte: targetPosition + offset },
-          },
-          data: { position: { decrement: offset - 1 } },
-        });
-      } else if (targetPosition < current.position) {
-        await transaction.task.updateMany({
-          where: {
-            boardId,
-            columnId: current.columnId,
-            position: { gte: targetPosition, lt: current.position },
-          },
-          data: { position: { increment: offset } },
-        });
-        await transaction.task.updateMany({
-          where: {
-            boardId,
-            columnId: current.columnId,
-            position: {
-              gte: targetPosition + offset,
-              lt: current.position + offset,
-            },
-          },
-          data: { position: { decrement: offset - 1 } },
-        });
-      } else if (targetPosition > current.position) {
-        await transaction.task.updateMany({
-          where: {
-            boardId,
-            columnId: current.columnId,
-            position: { gt: current.position, lte: targetPosition },
-          },
-          data: { position: { increment: offset } },
-        });
-        await transaction.task.updateMany({
-          where: {
-            boardId,
-            columnId: current.columnId,
-            position: {
-              gt: current.position + offset,
-              lte: targetPosition + offset,
-            },
-          },
-          data: { position: { decrement: offset + 1 } },
-        });
-      }
+      },
+      positionTransactionOptions,
+    );
 
-      return transaction.task.update({
-        where: { id: current.id },
-        data: {
-          ...dto,
-          columnId: targetColumnId,
-          position: targetPosition,
-          completedAt:
-            targetColumnKind === BoardColumnKind.DONE
-              ? (current.completedAt ?? new Date())
-              : null,
-        },
-        select: taskSelect,
-      });
-    }, positionTransactionOptions);
+    await this.notifyTaskChanged(
+      boardId,
+      userId,
+      updated,
+      fieldChanges(task, updated),
+    );
+    return updated;
   }
 
   async delete(boardId: number, taskId: number): Promise<void> {
@@ -557,10 +611,96 @@ export class TaskService {
     throw new ForbiddenException(message);
   }
 
+  private async notifyTaskChanged(
+    boardId: number,
+    actorId: number,
+    task: { id: number; title: string | null },
+    changes: TaskChanges,
+  ) {
+    if (Object.keys(changes).length === 0) {
+      return;
+    }
+
+    const members = await this.prismaService.boardMember.findMany({
+      where: { boardId, userId: { not: actorId } },
+      select: { userId: true },
+    });
+
+    await Promise.all(
+      members.map((member) =>
+        this.notificationService.create(
+          member.userId,
+          NotificationType.TASK_CHANGED,
+          {
+            task_id: task.id,
+            task_title: task.title,
+            changed_by: actorId,
+            changes,
+          },
+        ),
+      ),
+    );
+  }
+
   private isPrismaError(error: unknown, code: string): boolean {
     return (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === code
     );
   }
+}
+
+function creationChanges(task: {
+  title: string | null;
+  description: string | null;
+  columnId: number;
+  sprintId: number | null;
+  parentTaskId: number | null;
+  estimateMinutes: number | null;
+  deadline: Date | null;
+}): TaskChanges {
+  const changes: TaskChanges = {};
+  for (const field of CREATED_FIELDS) {
+    const value = toJsonScalar(task[field]);
+    if (value !== null) {
+      changes[field] = [null, value];
+    }
+  }
+  return changes;
+}
+
+function fieldChanges(
+  before: {
+    title: string | null;
+    description: string | null;
+    columnId: number;
+    sprintId: number | null;
+    parentTaskId: number | null;
+    estimateMinutes: number | null;
+    spentMinutes: number;
+    deadline: Date | null;
+    completedAt: Date | null;
+  },
+  after: {
+    title: string | null;
+    description: string | null;
+    columnId: number;
+    sprintId: number | null;
+    parentTaskId: number | null;
+    estimateMinutes: number | null;
+    spentMinutes: number;
+    deadline: Date | null;
+    completedAt: Date | null;
+  },
+): TaskChanges {
+  const changes: TaskChanges = {};
+  for (const field of UPDATED_FIELDS) {
+    if (!sameJsonValue(before[field], after[field])) {
+      changes[field] = [
+        toJsonScalar(before[field]),
+        toJsonScalar(after[field]),
+      ];
+    }
+  }
+  return changes;
 }

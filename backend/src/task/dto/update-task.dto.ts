@@ -11,6 +11,8 @@ export const updateTaskSchema = z
     title: z.string().min(1).nullable().optional(),
     description: z.string().nullable().optional(),
     estimateMinutes: int32.nonnegative().nullable().optional(),
+    spentMinutes: int32.nonnegative().optional(),
+    deadline: z.string().datetime().nullable().optional(),
     position: int32.nonnegative().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {

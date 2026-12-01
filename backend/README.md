@@ -99,7 +99,7 @@ Authentication is cookie-based:
 | Boards | `POST/GET /api/boards`, `GET/PATCH/DELETE /api/boards/:boardId` |
 | Members | `POST/GET /api/boards/:boardId/members`, `GET/PATCH/DELETE /api/boards/:boardId/members/:memberId` |
 | Columns | `POST/GET /api/boards/:boardId/columns`, `GET/PATCH/DELETE /api/boards/:boardId/columns/:columnId` |
-| Sprints | `POST/GET /api/boards/:boardId/sprints`, `GET/PATCH/DELETE /api/boards/:boardId/sprints/:sprintId` |
+| Sprints | `POST/GET /api/boards/:boardId/sprints`, `GET/PATCH/DELETE /api/boards/:boardId/sprints/:sprintId`, `GET /api/boards/:boardId/sprints/:sprintId/report` |
 | Tasks | `POST/GET /api/boards/:boardId/tasks`, `GET/PATCH/DELETE /api/boards/:boardId/tasks/:taskId` |
 | Assignments | `POST /api/boards/:boardId/tasks/:taskId/assignments`, `DELETE /api/boards/:boardId/tasks/:taskId/assignments/:assignmentId` |
 | Notifications | `GET/PATCH /api/notifications`, `GET /api/notifications/:notificationId`, `POST/GET /api/notifications/telegram/link`, `GET /api/notifications/telegram/status` |

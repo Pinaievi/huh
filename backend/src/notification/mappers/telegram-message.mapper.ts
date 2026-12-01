@@ -22,25 +22,76 @@ export class TelegramMessageMapper {
     switch (type) {
       case NotificationType.TASK_CHANGED:
         return this.taskChanged(record);
+      case NotificationType.TASK_DEADLINE_SOON:
+        return this.taskDeadline(record, "Скоро дедлайн");
+      case NotificationType.TASK_OVERDUE:
+        return this.taskDeadline(record, "Дедлайн прострочено");
       case NotificationType.SPRINT_FINISHED:
         return this.sprintFinished(record);
+      case NotificationType.SPRINT_ENDING_SOON:
+        return this.sprintEnding(record);
       default:
         return "<b>Нове сповіщення</b>";
     }
   }
 
   private taskChanged(payload: Record<string, unknown> | null): string {
-    const lines = ["<b>Завдання змінено</b>"];
+    const changes = asRecord(payload?.changes);
+    const columnChange = changes ? readChange(changes, "columnId") : null;
+    const created = columnChange?.[0] == null && columnChange?.[1] != null;
+    const lines = [
+      created ? "<b>Завдання створено</b>" : "<b>Завдання змінено</b>",
+    ];
     const title = payload ? readString(payload, "task_title") : null;
 
     if (title) {
       lines.push(`«${escapeHtml(title)}»`);
     }
 
-    const change = payload ? readChange(payload.changes, "userId") : null;
-    const assignment = change ? describeAssignment(change) : null;
-    if (assignment) {
-      lines.push(assignment);
+    const assignment = changes ? readChange(changes, "userId") : null;
+    const assignmentText = assignment ? describeAssignment(assignment) : null;
+    if (assignmentText) {
+      lines.push(assignmentText);
+    }
+
+    if (changes) {
+      for (const [field, value] of Object.entries(changes)) {
+        if (field === "userId") {
+          continue;
+        }
+        const change = readChange(changes, field) ?? readLooseChange(value);
+        const line = change ? describeField(field, change) : null;
+        if (line) {
+          lines.push(line);
+        }
+      }
+    }
+
+    return lines.join("\n");
+  }
+
+  private taskDeadline(
+    payload: Record<string, unknown> | null,
+    heading: string,
+  ): string {
+    const lines = [`<b>${heading}</b>`];
+    if (!payload) {
+      return lines.join("\n");
+    }
+
+    const title = readString(payload, "task_title");
+    if (title) {
+      lines.push(`«${escapeHtml(title)}»`);
+    }
+
+    const board = readString(payload, "board_name");
+    if (board) {
+      lines.push(`Дошка: ${escapeHtml(board)}`);
+    }
+
+    const deadline = readString(payload, "deadline");
+    if (deadline) {
+      lines.push(`Дедлайн: ${formatWhen(deadline)}`);
     }
 
     return lines.join("\n");
@@ -68,6 +119,71 @@ export class TelegramMessageMapper {
 
     return lines.join("\n");
   }
+
+  private sprintEnding(payload: Record<string, unknown> | null): string {
+    const endDate = payload ? readString(payload, "end_date") : null;
+    const ended =
+      endDate !== null &&
+      !Number.isNaN(new Date(endDate).getTime()) &&
+      new Date(endDate).getTime() <= Date.now();
+    const lines = [
+      ended
+        ? "<b>Термін спринту настав</b>"
+        : "<b>Спринт скоро завершується</b>",
+    ];
+    if (!payload) {
+      return lines.join("\n");
+    }
+
+    const name = readString(payload, "sprint_name");
+    if (name) {
+      lines.push(`«${escapeHtml(name)}»`);
+    }
+
+    const board = readString(payload, "board_name");
+    if (board) {
+      lines.push(`Дошка: ${escapeHtml(board)}`);
+    }
+
+    if (endDate) {
+      lines.push(`Завершення: ${formatWhen(endDate)}`);
+    }
+
+    return lines.join("\n");
+  }
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  title: "Назва",
+  description: "Опис",
+  columnId: "Колонка",
+  sprintId: "Спринт",
+  parentTaskId: "Батьківська задача",
+  estimateMinutes: "Оцінка (хв)",
+  spentMinutes: "Витрачено (хв)",
+  deadline: "Дедлайн",
+  completedAt: "Завершення",
+};
+
+function describeField(
+  field: string,
+  change: [unknown, unknown],
+): string | null {
+  const label = FIELD_LABELS[field] ?? field;
+  const [previous, next] = change;
+  if (previous == null && next == null) {
+    return null;
+  }
+  if (previous == null) {
+    return `${label}: ${formatValue(next)}`;
+  }
+  if (next == null) {
+    return `${label}: прибрано (${formatValue(previous)})`;
+  }
+  if (previous === next) {
+    return null;
+  }
+  return `${label}: ${formatValue(previous)} → ${formatValue(next)}`;
 }
 
 function describeAssignment(change: [unknown, unknown]): string | null {
@@ -86,7 +202,10 @@ function describeAssignment(change: [unknown, unknown]): string | null {
 
 function readChange(changes: unknown, key: string): [unknown, unknown] | null {
   const record = asRecord(changes);
-  const value = record?.[key];
+  return readLooseChange(record?.[key]);
+}
+
+function readLooseChange(value: unknown): [unknown, unknown] | null {
   if (!Array.isArray(value) || value.length < 2) {
     return null;
   }
@@ -114,6 +233,33 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     return null;
   }
   return value as Record<string, unknown>;
+}
+
+function formatValue(value: unknown): string {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value)) {
+    return formatWhen(value);
+  }
+  if (typeof value === "string") {
+    const text = value.length > 180 ? `${value.slice(0, 177)}...` : value;
+    return escapeHtml(text);
+  }
+  if (typeof value === "number" || typeof value === "boolean") {
+    return escapeHtml(String(value));
+  }
+  return "—";
+}
+
+function formatWhen(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return escapeHtml(value);
+  }
+  return escapeHtml(
+    new Intl.DateTimeFormat("uk-UA", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(date),
+  );
 }
 
 function escapeHtml(value: string): string {
