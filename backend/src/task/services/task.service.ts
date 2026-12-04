@@ -32,6 +32,7 @@ const positionTransactionOptions = {
 const taskSelect = {
   id: true,
   boardId: true,
+  issueNumber: true,
   columnId: true,
   sprintId: true,
   creatorId: true,
@@ -45,11 +46,28 @@ const taskSelect = {
   completedAt: true,
   createdAt: true,
   updatedAt: true,
+  board: {
+    select: {
+      name: true,
+      code: true,
+    },
+  },
   column: {
     select: {
       id: true,
       name: true,
       kind: true,
+    },
+  },
+  sprint: {
+    select: {
+      name: true,
+    },
+  },
+  parentTask: {
+    select: {
+      id: true,
+      title: true,
     },
   },
   assignees: {
@@ -136,10 +154,16 @@ export class TaskService {
             where: { id: dto.columnId },
             select: { kind: true },
           });
+        const board = await transaction.board.update({
+          where: { id: boardId },
+          data: { nextTaskNumber: { increment: 1 } },
+          select: { nextTaskNumber: true },
+        });
 
         return transaction.task.create({
           data: {
             boardId,
+            issueNumber: board.nextTaskNumber - 1,
             creatorId: userId,
             ...dto,
             position,
@@ -159,6 +183,7 @@ export class TaskService {
       userId,
       created,
       creationChanges(created),
+      creationDisplayChanges(created),
     );
     return created;
   }
@@ -224,6 +249,12 @@ export class TaskService {
             : current.parentTaskId;
         await this.ensureDoneTransition(boardId, parentTaskId, targetColumnId);
         const targetColumnKind = await this.getColumnKind(
+          targetColumnId,
+          transaction,
+        );
+        await this.ensureColumnTransition(
+          boardId,
+          current.columnId,
           targetColumnId,
           transaction,
         );
@@ -346,6 +377,7 @@ export class TaskService {
       userId,
       updated,
       fieldChanges(task, updated),
+      displayFieldChanges(task, updated),
     );
     return updated;
   }
@@ -422,7 +454,10 @@ export class TaskService {
       userId,
       NotificationType.TASK_CHANGED,
       {
+        board_id: task.boardId,
+        board_name: task.board.name,
         task_id: task.id,
+        task_ref: `${task.board.code}-${task.issueNumber}`,
         task_title: task.title,
         changed_by: actorId,
         changes: {
@@ -591,6 +626,34 @@ export class TaskService {
     return column.kind;
   }
 
+  private async ensureColumnTransition(
+    boardId: number,
+    fromColumnId: number,
+    toColumnId: number,
+    db: Prisma.TransactionClient,
+  ) {
+    if (fromColumnId === toColumnId) {
+      return;
+    }
+    const rules = await db.boardColumnTransition.count({ where: { boardId } });
+    if (rules === 0) {
+      return;
+    }
+    const allowed = await db.boardColumnTransition.findUnique({
+      where: {
+        boardId_fromColumnId_toColumnId: {
+          boardId,
+          fromColumnId,
+          toColumnId,
+        },
+      },
+      select: { id: true },
+    });
+    if (!allowed) {
+      throw new ConflictException("This column transition is not allowed");
+    }
+  }
+
   private assertCanManageTask(
     membership: {
       role: BoardRole;
@@ -614,8 +677,15 @@ export class TaskService {
   private async notifyTaskChanged(
     boardId: number,
     actorId: number,
-    task: { id: number; title: string | null },
+    task: {
+      id: number;
+      issueNumber: number;
+      boardId: number;
+      board: { name: string | null; code: string };
+      title: string | null;
+    },
     changes: TaskChanges,
+    displayChanges: TaskChanges = changes,
   ) {
     if (Object.keys(changes).length === 0) {
       return;
@@ -632,10 +702,14 @@ export class TaskService {
           member.userId,
           NotificationType.TASK_CHANGED,
           {
+            board_id: task.boardId,
+            board_name: task.board.name,
             task_id: task.id,
+            task_ref: `${task.board.code}-${task.issueNumber}`,
             task_title: task.title,
             changed_by: actorId,
             changes,
+            changes_display: displayChanges,
           },
         ),
       ),
@@ -701,6 +775,60 @@ function fieldChanges(
         toJsonScalar(after[field]),
       ];
     }
+  }
+  return changes;
+}
+
+function creationDisplayChanges(task: {
+  title: string | null;
+  description: string | null;
+  columnId: number;
+  sprintId: number | null;
+  parentTaskId: number | null;
+  estimateMinutes: number | null;
+  deadline: Date | null;
+  column: { name: string | null };
+  sprint: { name: string | null } | null;
+  parentTask: { id: number; title: string | null } | null;
+}): TaskChanges {
+  const changes = creationChanges(task);
+  if (changes.columnId) {
+    changes.columnId = [null, task.column.name];
+  }
+  if (changes.sprintId) {
+    changes.sprintId = [null, task.sprint?.name ?? null];
+  }
+  if (changes.parentTaskId) {
+    changes.parentTaskId = [null, task.parentTask?.title ?? null];
+  }
+  return changes;
+}
+
+function displayFieldChanges(
+  before: {
+    column: { name: string | null };
+    sprint: { name: string | null } | null;
+    parentTask: { id: number; title: string | null } | null;
+  },
+  after: {
+    column: { name: string | null };
+    sprint: { name: string | null } | null;
+    parentTask: { id: number; title: string | null } | null;
+  },
+): TaskChanges {
+  const changes = fieldChanges(before as never, after as never);
+  for (const field of ["columnId", "sprintId", "parentTaskId"] as const) {
+    const value = changes[field];
+    if (!value) {
+      continue;
+    }
+    const names =
+      field === "columnId"
+        ? [before.column.name, after.column.name]
+        : field === "sprintId"
+          ? [before.sprint?.name ?? null, after.sprint?.name ?? null]
+          : [before.parentTask?.title ?? null, after.parentTask?.title ?? null];
+    changes[field] = [names[0] ?? null, names[1] ?? null];
   }
   return changes;
 }

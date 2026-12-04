@@ -71,27 +71,42 @@ export class GithubWebhookService {
 
     const commits = readPushCommits(payload);
     const truncated = isTruncated(payload);
-    const maxCommittedAt = await this.ingest.ingest(
-      repository.boardId,
-      repository.id,
-      commits,
+    const maxCommittedAtByRepository = await Promise.all(
+      repositories.map(async (candidate) => ({
+        repository: candidate,
+        maxCommittedAt: await this.ingest.ingest(
+          candidate.boardId,
+          candidate.id,
+          commits,
+        ),
+      })),
     );
 
     if (truncated) {
-      await this.prisma.gitRepository.update({
-        where: { id: repository.id },
-        data: { nextSyncAt: new Date() },
-      });
+      await Promise.all(
+        repositories.map((candidate) =>
+          this.prisma.gitRepository.update({
+            where: { id: candidate.id },
+            data: { nextSyncAt: new Date() },
+          }),
+        ),
+      );
     }
 
-    if (!truncated && maxCommittedAt) {
-      await this.prisma.gitRepository.updateMany({
-        where: {
-          id: repository.id,
-          syncedUntil: { lt: maxCommittedAt },
-        },
-        data: { syncedUntil: maxCommittedAt },
-      });
+    if (!truncated) {
+      await Promise.all(
+        maxCommittedAtByRepository
+          .filter(({ maxCommittedAt }) => maxCommittedAt !== null)
+          .map(({ repository: candidate, maxCommittedAt }) =>
+            this.prisma.gitRepository.updateMany({
+              where: {
+                id: candidate.id,
+                syncedUntil: { lt: maxCommittedAt! },
+              },
+              data: { syncedUntil: maxCommittedAt! },
+            }),
+          ),
+      );
     }
   }
 

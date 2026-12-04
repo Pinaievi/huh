@@ -127,6 +127,8 @@ model RefreshToken {
 model Board {
   id              Int      @id @default(autoincrement())
   name            String?
+  code            String   @unique
+  nextTaskNumber  Int      @default(1) @map("next_task_number")
   /// Ф12: чи можуть учасники редагувати чужі задачі
   allowEditOthers Boolean  @default(false) @map("allow_edit_others")
   createdAt       DateTime @default(now()) @map("created_at")
@@ -137,6 +139,7 @@ model Board {
   sprints      Sprint[]
   tasks        Task[]
   repositories GitRepository[]
+  transitions  BoardColumnTransition[]
 
   @@map("boards")
 }
@@ -170,10 +173,27 @@ model BoardColumn {
 
   board Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
   tasks Task[]
+  outgoingTransitions BoardColumnTransition[] @relation("TransitionFrom")
+  incomingTransitions BoardColumnTransition[] @relation("TransitionTo")
 
   @@index([boardId])
   @@unique([boardId, position])
   @@map("board_columns")
+}
+
+model BoardColumnTransition {
+  id           Int @id @default(autoincrement())
+  boardId      Int @map("board_id")
+  fromColumnId Int @map("from_column_id")
+  toColumnId   Int @map("to_column_id")
+
+  board      Board       @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  fromColumn BoardColumn @relation("TransitionFrom", fields: [fromColumnId], references: [id], onDelete: Cascade)
+  toColumn   BoardColumn @relation("TransitionTo", fields: [toColumnId], references: [id], onDelete: Cascade)
+
+  @@unique([boardId, fromColumnId, toColumnId])
+  @@index([boardId])
+  @@map("board_column_transitions")
 }
 
 model Sprint {
@@ -210,9 +230,10 @@ model SprintReport {
 }
 
 model Task {
-  /// використовується в коміті: #task-id
+  /// використовується в коміті: BOARD-номер задачі
   id              Int       @id @default(autoincrement())
   boardId         Int       @map("board_id")
+  issueNumber     Int       @map("issue_number")
   columnId        Int       @map("column_id")
   /// може бути null (беклог)
   sprintId        Int?      @map("sprint_id")
@@ -252,6 +273,7 @@ model Task {
   @@index([parentTaskId])
   @@index([deadline])
   @@unique([columnId, position])
+  @@unique([boardId, issueNumber])
   @@map("tasks")
 }
 

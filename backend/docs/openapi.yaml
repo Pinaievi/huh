@@ -1085,6 +1085,18 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Notification'
+  /api/notifications/stream:
+    get:
+      tags: [notifications]
+      summary: Stream new notifications for the current user
+      operationId: streamNotifications
+      responses:
+        '200':
+          description: Server-sent events stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
   /api/notifications/telegram/link:
     post:
       tags: [notifications]
@@ -1105,6 +1117,18 @@ paths:
       responses:
         '200':
           description: Telegram connection status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelegramStatus'
+  /api/notifications/telegram:
+    delete:
+      tags: [notifications]
+      summary: Disconnect Telegram from the current user
+      operationId: unlinkTelegram
+      responses:
+        '200':
+          description: Telegram disconnected
           content:
             application/json:
               schema:
@@ -1374,6 +1398,8 @@ components:
         name:
           type: string
           nullable: true
+        code:
+          type: string
         allowEditOthers:
           type: boolean
         createdAt:
@@ -1613,11 +1639,13 @@ components:
     Task:
       type: object
       required:
-        [id, boardId, columnId, sprintId, creatorId, parentTaskId, title,
+        [id, boardId, issueNumber, columnId, sprintId, creatorId, parentTaskId, title,
          description, estimateMinutes, spentMinutes, deadline, position, completedAt,
          createdAt, updatedAt, column, assignees]
       properties:
         id:
+          type: integer
+        issueNumber:
           type: integer
         boardId:
           type: integer

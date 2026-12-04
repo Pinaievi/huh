@@ -12,7 +12,6 @@ import { randomBytes } from "node:crypto";
 import { GithubConfig } from "src/config";
 import { PrismaService } from "src/database/prisma.service";
 import { TokenCipher } from "src/shared/services/token-cipher.service";
-import { CLAIM_MS } from "../constants/index.js";
 import { CreateRepositoryDto } from "../dto/create-repository.dto.js";
 import { parseGithubRepoUrl } from "../utils/index.js";
 import { GithubClient, GithubRequestError } from "./github-client.service.js";
@@ -67,7 +66,7 @@ export class RepositoryService {
           webhookSecret: webhookSecretEnc,
           webhookId,
           syncedUntil: new Date(),
-          nextSyncAt: new Date(Date.now() + CLAIM_MS),
+          nextSyncAt: new Date(),
           status: "ACTIVE",
         },
         select: {

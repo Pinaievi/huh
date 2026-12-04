@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "src/database/prisma.service";
 import { IncomingCommit } from "../types/index.js";
-import { extractTaskIds } from "../utils/index.js";
+import { extractTaskReferences } from "../utils/index.js";
 
 @Injectable()
 export class CommitIngestService {
@@ -21,21 +21,34 @@ export class CommitIngestService {
       where: { boardId },
       select: { userId: true, user: { select: { email: true } } },
     });
+    const board = await this.prisma.board.findUniqueOrThrow({
+      where: { id: boardId },
+      select: { code: true },
+    });
     const userIdByEmail = new Map(
       members.map((member) => [member.user.email.toLowerCase(), member.userId]),
     );
 
-    const mentionedIds = [
-      ...new Set(usable.flatMap((commit) => extractTaskIds(commit.message))),
+    const mentionedIssueNumbers = [
+      ...new Set(
+        usable.flatMap((commit) =>
+          extractTaskReferences(commit.message, board.code),
+        ),
+      ),
     ];
     const tasks =
-      mentionedIds.length === 0
+      mentionedIssueNumbers.length === 0
         ? []
         : await this.prisma.task.findMany({
-            where: { boardId, id: { in: mentionedIds } },
-            select: { id: true },
+            where: {
+              boardId,
+              issueNumber: { in: mentionedIssueNumbers },
+            },
+            select: { id: true, issueNumber: true },
           });
-    const taskIds = new Set(tasks.map((task) => task.id));
+    const taskIdByIssueNumber = new Map(
+      tasks.map((task) => [task.issueNumber, task.id]),
+    );
 
     let maxCommittedAt: Date | null = null;
     for (const commit of usable) {
@@ -65,11 +78,12 @@ export class CommitIngestService {
         select: { id: true },
       });
 
-      for (const taskId of extractTaskIds(message)) {
-        if (!taskIds.has(taskId)) {
-          continue;
-        }
-
+      const taskIdsForCommit = new Set([
+        ...extractTaskReferences(message, board.code)
+          .map((issueNumber) => taskIdByIssueNumber.get(issueNumber))
+          .filter((taskId): taskId is number => taskId !== undefined),
+      ]);
+      for (const taskId of taskIdsForCommit) {
         await this.prisma.taskCommit.upsert({
           where: { commitId_taskId: { commitId: saved.id, taskId } },
           create: { commitId: saved.id, taskId },

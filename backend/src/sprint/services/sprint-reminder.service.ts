@@ -70,6 +70,18 @@ export class SprintReminderService {
       return;
     }
 
+    const endOfDay = new Date(
+      Date.UTC(
+        sprint.endDate.getUTCFullYear(),
+        sprint.endDate.getUTCMonth(),
+        sprint.endDate.getUTCDate(),
+        23,
+        59,
+        59,
+        999,
+      ),
+    );
+
     const claimed = await this.prismaService.sprint.updateMany({
       where: {
         id: sprint.id,
@@ -99,7 +111,7 @@ export class SprintReminderService {
               board_name: sprint.board.name,
               sprint_id: sprint.id,
               sprint_name: sprint.name,
-              end_date: sprint.endDate!.toISOString(),
+              end_date: endOfDay.toISOString().slice(0, 10),
             },
           ),
         ),

@@ -37,6 +37,7 @@ export class TelegramMessageMapper {
 
   private taskChanged(payload: Record<string, unknown> | null): string {
     const changes = asRecord(payload?.changes);
+    const displayChanges = asRecord(payload?.changes_display) ?? changes;
     const columnChange = changes ? readChange(changes, "columnId") : null;
     const created = columnChange?.[0] == null && columnChange?.[1] != null;
     const lines = [
@@ -44,9 +45,12 @@ export class TelegramMessageMapper {
     ];
     const title = payload ? readString(payload, "task_title") : null;
 
-    if (title) {
-      lines.push(`«${escapeHtml(title)}»`);
-    }
+    const reference = payload ? readString(payload, "task_ref") : null;
+    lines.push(
+      title
+        ? `«${escapeHtml(title)}»${reference ? ` [${escapeHtml(reference)}]` : ""}`
+        : (reference ?? `#${readNumber(payload, "task_id") ?? "?"}`),
+    );
 
     const assignment = changes ? readChange(changes, "userId") : null;
     const assignmentText = assignment ? describeAssignment(assignment) : null;
@@ -54,17 +58,22 @@ export class TelegramMessageMapper {
       lines.push(assignmentText);
     }
 
-    if (changes) {
-      for (const [field, value] of Object.entries(changes)) {
+    if (displayChanges) {
+      for (const [field, value] of Object.entries(displayChanges)) {
         if (field === "userId") {
           continue;
         }
-        const change = readChange(changes, field) ?? readLooseChange(value);
+        const change = readLooseChange(value) ?? readChange(changes, field);
         const line = change ? describeField(field, change) : null;
         if (line) {
           lines.push(line);
         }
       }
+    }
+
+    const board = payload ? readString(payload, "board_name") : null;
+    if (board) {
+      lines.push(`Дошка: ${escapeHtml(board)}`);
     }
 
     return lines.join("\n");
@@ -80,9 +89,12 @@ export class TelegramMessageMapper {
     }
 
     const title = readString(payload, "task_title");
-    if (title) {
-      lines.push(`«${escapeHtml(title)}»`);
-    }
+    const reference = readString(payload, "task_ref");
+    lines.push(
+      title
+        ? `«${escapeHtml(title)}»${reference ? ` [${escapeHtml(reference)}]` : ""}`
+        : (reference ?? `#${readNumber(payload, "task_id") ?? "?"}`),
+    );
 
     const board = readString(payload, "board_name");
     if (board) {
@@ -108,6 +120,11 @@ export class TelegramMessageMapper {
       lines.push(`«${escapeHtml(name)}»`);
     }
 
+    const board = readString(payload, "board_name");
+    if (board) {
+      lines.push(`Дошка: ${escapeHtml(board)}`);
+    }
+
     const done = readNumber(payload, "done");
     const notDone = readNumber(payload, "not_done");
     if (done !== null) {
@@ -122,10 +139,11 @@ export class TelegramMessageMapper {
 
   private sprintEnding(payload: Record<string, unknown> | null): string {
     const endDate = payload ? readString(payload, "end_date") : null;
+    const today = new Date().toISOString().slice(0, 10);
     const ended =
       endDate !== null &&
-      !Number.isNaN(new Date(endDate).getTime()) &&
-      new Date(endDate).getTime() <= Date.now();
+      /^\d{4}-\d{2}-\d{2}$/.test(endDate) &&
+      endDate < today;
     const lines = [
       ended
         ? "<b>Термін спринту настав</b>"
@@ -221,9 +239,12 @@ function readString(
 }
 
 function readNumber(
-  record: Record<string, unknown>,
+  record: Record<string, unknown> | null,
   key: string,
 ): number | null {
+  if (!record) {
+    return null;
+  }
   const value = record[key];
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
@@ -250,6 +271,9 @@ function formatValue(value: unknown): string {
 }
 
 function formatWhen(value: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return escapeHtml(value);
+  }
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return escapeHtml(value);
