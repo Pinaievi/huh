@@ -1,16 +1,21 @@
 import { useEffect, useRef } from "react";
 import { formatHours } from "../lib/estimate";
-import { reportCsv, reportFileName } from "../lib/sprintReport";
+import { reportCsv, reportFileName, reportXlsx } from "../lib/sprintReport";
 import type { ReportTask, SprintReport } from "../lib/sprintReport";
 import { Icon } from "./Icon";
 
-function download(report: SprintReport) {
-  // The byte order mark makes Excel read the file as UTF-8, so non-Latin titles stay readable.
-  const blob = new Blob(["﻿", reportCsv(report)], { type: "text/csv;charset=utf-8" });
+const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+function download(report: SprintReport, format: "csv" | "xlsx") {
+  const blob =
+    format === "xlsx"
+      ? new Blob([reportXlsx(report)], { type: XLSX_TYPE })
+      : // The byte order mark makes spreadsheets read the file as UTF-8, so non-Latin titles stay readable.
+        new Blob(["﻿", reportCsv(report)], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = reportFileName(report);
+  link.download = reportFileName(report, format);
   document.body.append(link);
   link.click();
   link.remove();
@@ -118,8 +123,11 @@ export function SprintReportDialog({ report, onClose }: { report: SprintReport; 
           <button className="button button-secondary" type="button" onClick={onClose}>
             Close
           </button>
-          <button className="button" type="button" onClick={() => download(report)}>
-            Download CSV
+          <button className="button button-secondary" type="button" onClick={() => download(report, "csv")}>
+            CSV
+          </button>
+          <button className="button" type="button" onClick={() => download(report, "xlsx")}>
+            Download Excel
           </button>
         </div>
       </div>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Sprint } from "../api/sprints";
 import type { Column, Task } from "../api/tasks";
-import { buildSprintReport, reportCsv, reportFileName } from "./sprintReport";
+import { buildSprintReport, reportCsv, reportFileName, reportRows, reportXlsx } from "./sprintReport";
 
 const sprint: Sprint = {
   id: 3,
@@ -125,9 +125,26 @@ describe("reportCsv", () => {
   });
 });
 
+describe("reportXlsx", () => {
+  it("keeps hours and ids as numbers, so Excel can add them up", () => {
+    const report = buildSprintReport("Main", sprint, [task(1, { columnId: 2, estimateMinutes: 90 })], columns);
+    const rows = reportRows(report);
+    expect(rows).toContainEqual(["Planned hours", 1.5]);
+    expect(rows.at(-1)?.slice(0, 3)).toEqual(["Done", 1, "T1"]);
+    const sheet = new TextDecoder().decode(reportXlsx(report));
+    expect(sheet).toContain("<v>1.5</v>");
+    expect(sheet).toContain(">Days from creation to completion</t>");
+  });
+});
+
 describe("reportFileName", () => {
   it("drops characters a file system refuses", () => {
     const report = buildSprintReport('A/B: "x"?', sprint, [], columns);
     expect(reportFileName(report)).toBe("A B x - Sprint 3 report.csv");
+  });
+
+  it("uses the extension of the chosen format", () => {
+    const report = buildSprintReport("Main", sprint, [], columns);
+    expect(reportFileName(report, "xlsx").endsWith(" report.xlsx")).toBe(true);
   });
 });

@@ -2838,72 +2838,197 @@
   color: var(--text-3);
 }
 
-/* Column rules */
+/* Column rules: the workflow diagram */
 
 .rules-dialog {
-  max-width: 560px;
+  max-width: 880px;
   max-height: calc(100vh - 48px);
   overflow-y: auto;
 }
 
-.rules-list {
+.rules-toolbar {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
 }
 
-.rules-row {
+.rules-presets {
   display: flex;
-  flex-direction: column;
   gap: 8px;
-  margin: 0;
-  padding: 12px 16px 16px;
+}
+
+.workflow-scroll {
+  overflow-x: auto;
+  padding: 8px 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  background: var(--sunken);
+  background:
+    radial-gradient(circle at 1px 1px, var(--line) 1px, transparent 0) 0 0 / 16px 16px,
+    var(--sunken);
 }
 
-.rules-row legend {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 4px;
-  font-size: 13px;
-  color: var(--text-2);
+.workflow {
+  display: block;
+  margin: 0 auto;
+  overflow: visible;
 }
 
-.rules-targets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.wf-node {
+  outline: none;
 }
 
-.rules-target {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-md);
-  font-size: 13px;
-  color: var(--text-2);
+.workflow[data-limited] .wf-node {
   cursor: pointer;
 }
 
-.rules-target[data-checked] {
-  border-color: var(--accent);
+.wf-box {
+  fill: var(--raised);
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  transition:
+    stroke 150ms var(--ease),
+    fill 150ms var(--ease);
+}
+
+.wf-bar {
+  fill: var(--tone);
+}
+
+.wf-node text {
+  fill: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  pointer-events: none;
+  user-select: none;
+}
+
+.workflow[data-limited] .wf-node:hover .wf-box,
+.wf-node:focus-visible .wf-box {
+  stroke: var(--tone);
+}
+
+.workflow[data-picking] .wf-node:not([data-source]):hover .wf-box {
+  stroke: var(--accent);
+  stroke-dasharray: 4 3;
+}
+
+.wf-node[data-source] .wf-box {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.wf-arrow {
+  cursor: pointer;
+  transition: opacity 150ms var(--ease);
+}
+
+.wf-line {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 1.5;
+  stroke-opacity: 0.6;
+  stroke-linecap: round;
+}
+
+.wf-head {
+  fill: var(--tone);
+  fill-opacity: 0.6;
+}
+
+.wf-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+}
+
+.wf-arrow[data-active] .wf-line {
+  stroke-width: 2.5;
+  stroke-opacity: 1;
+}
+
+.wf-arrow[data-active] .wf-head {
+  fill-opacity: 1;
+}
+
+.workflow[data-focus] .wf-arrow:not([data-active]) {
+  opacity: 0.25;
+}
+
+.rules-selected {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.rules-selected strong {
+  font-weight: 500;
   color: var(--text);
 }
 
-.rules-target input {
-  width: 14px;
-  height: 14px;
+.rules-warnings {
   margin: 0;
-  accent-color: var(--accent);
+  padding-left: 18px;
+  color: var(--accent);
 }
 
-.rules-target:has(input:disabled) {
+.rules-table-wrap {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.rules-table td {
+  height: 40px;
+  font-size: 13px;
+}
+
+.rules-table tbody tr {
+  cursor: pointer;
+}
+
+.rules-table tbody tr[data-active] {
+  background: var(--raised);
+}
+
+.rules-column {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text);
+}
+
+.rules-from {
+  width: 40%;
+}
+
+.rules-arrow {
+  display: inline-flex;
+  margin-right: 12px;
+  vertical-align: middle;
+  color: var(--text-3);
+}
+
+.rules-remove {
+  width: 48px;
+  text-align: right;
+}
+
+.rules-remove .delete-button:hover:not(:disabled) {
+  color: var(--negative);
+}
+
+.rules-remove .delete-button:disabled {
+  opacity: 0.35;
   cursor: not-allowed;
 }
 
