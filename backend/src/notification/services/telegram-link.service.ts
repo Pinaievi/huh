@@ -96,6 +96,19 @@ export class TelegramLinkService {
     };
   }
 
+  async unlink(userId: number) {
+    const result = await this.prisma.user.updateMany({
+      where: { id: userId },
+      data: { telegramChatId: null },
+    });
+
+    if (result.count !== 1) {
+      throw new NotFoundException("User not found");
+    }
+
+    return { connected: false, telegramChatId: null };
+  }
+
   private hash(value: string): string {
     return createHash("sha256").update(value).digest("hex");
   }

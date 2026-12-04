@@ -6,6 +6,7 @@ import {
   Prisma,
 } from "@prisma/client";
 import { Queue } from "bullmq";
+import { Observable, Subject, filter, map } from "rxjs";
 import { PrismaService } from "../../database/prisma.service.js";
 import { TELEGRAM_QUEUE } from "../constants.js";
 import { TelegramNotificationJob } from "../notification.types.js";
@@ -23,6 +24,8 @@ const notificationSelect = {
 
 @Injectable()
 export class NotificationService {
+  private readonly streams = new Map<number, Subject<unknown>>();
+
   constructor(
     private readonly prisma: PrismaService,
     @Inject(TELEGRAM_QUEUE)
@@ -59,6 +62,7 @@ export class NotificationService {
       },
       select: notificationSelect,
     });
+    this.streams.get(userId)?.next(notification);
 
     if (shouldUseTelegram && user.telegramChatId) {
       try {
@@ -83,6 +87,18 @@ export class NotificationService {
     }
 
     return notification;
+  }
+
+  stream(userId: number): Observable<{ data: unknown }> {
+    let subject = this.streams.get(userId);
+    if (!subject) {
+      subject = new Subject<unknown>();
+      this.streams.set(userId, subject);
+    }
+    return subject.asObservable().pipe(
+      filter((notification) => notification !== undefined),
+      map((data) => ({ data })),
+    );
   }
 
   findAll(userId: number) {

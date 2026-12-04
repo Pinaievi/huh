@@ -28,6 +28,11 @@ const sprintSelect = {
   status: true,
   createdAt: true,
   updatedAt: true,
+  board: {
+    select: {
+      name: true,
+    },
+  },
 } satisfies Prisma.SprintSelect;
 
 @Injectable()
@@ -122,6 +127,12 @@ export class SprintService {
     const sprint = await this.prismaService.sprint.findFirst({
       where: { id: sprintId, boardId },
       select: {
+        id: true,
+        boardId: true,
+        name: true,
+        startDate: true,
+        endDate: true,
+        status: true,
         report: {
           select: { payload: true, createdAt: true },
         },
@@ -130,6 +141,12 @@ export class SprintService {
 
     if (!sprint) {
       throw new NotFoundException("Sprint not found");
+    }
+    if (!sprint.report && sprint.status === SprintStatus.COMPLETED) {
+      const payload = await this.prismaService.$transaction((transaction) =>
+        this.saveReport(transaction, boardId, sprint),
+      );
+      return { ...payload, createdAt: new Date() };
     }
     if (
       !sprint.report ||
@@ -168,7 +185,20 @@ export class SprintService {
         title: true,
         estimateMinutes: true,
         spentMinutes: true,
+        description: true,
         column: { select: { kind: true } },
+        assignees: {
+          select: {
+            userId: true,
+            user: {
+              select: {
+                id: true,
+                username: true,
+                email: true,
+              },
+            },
+          },
+        },
       },
       orderBy: { id: "asc" },
     });
@@ -192,10 +222,12 @@ export class SprintService {
       tasks: tasks.map((task) => ({
         id: task.id,
         title: task.title,
+        description: task.description,
         estimateMinutes: task.estimateMinutes,
         spentMinutes: task.spentMinutes,
         completed: task.column.kind === BoardColumnKind.DONE,
         columnKind: task.column.kind,
+        assignees: task.assignees,
       })),
     };
 
@@ -210,7 +242,7 @@ export class SprintService {
 
   private async notifySprintFinished(
     boardId: number,
-    sprint: { id: number; name: string | null },
+    sprint: { id: number; name: string | null; board: { name: string | null } },
     stats: { doneTasks: number; notDoneTasks: number },
   ) {
     const members = await this.prismaService.boardMember.findMany({
@@ -224,6 +256,8 @@ export class SprintService {
           member.userId,
           NotificationType.SPRINT_FINISHED,
           {
+            board_id: boardId,
+            board_name: sprint.board.name,
             sprint_id: sprint.id,
             sprint_name: sprint.name,
             done: stats.doneTasks,

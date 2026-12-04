@@ -11,6 +11,7 @@ import {
 } from "src/shared/utils/advisory-lock";
 import { CreateBoardColumnDto } from "../dto/create-board-column.dto";
 import { UpdateBoardColumnDto } from "../dto/update-board-column.dto";
+import { CreateTransitionDto } from "../dto/create-transition.dto";
 
 const columnSelect = {
   id: true,
@@ -182,5 +183,96 @@ export class BoardColumnService {
 
       throw error;
     }
+  }
+
+  listTransitions(boardId: number) {
+    return this.prismaService.boardColumnTransition.findMany({
+      where: { boardId },
+      select: {
+        id: true,
+        fromColumnId: true,
+        toColumnId: true,
+        fromColumn: { select: { name: true } },
+        toColumn: { select: { name: true } },
+      },
+      orderBy: { id: "asc" },
+    });
+  }
+
+  async createTransition(boardId: number, dto: CreateTransitionDto) {
+    if (dto.fromColumnId === dto.toColumnId) {
+      throw new ConflictException("A column cannot transition to itself");
+    }
+    const columns = await this.prismaService.boardColumn.count({
+      where: {
+        boardId,
+        id: { in: [dto.fromColumnId, dto.toColumnId] },
+      },
+    });
+    if (columns !== 2) {
+      throw new NotFoundException("Board column not found");
+    }
+    try {
+      return await this.prismaService.boardColumnTransition.create({
+        data: { boardId, ...dto },
+        select: {
+          id: true,
+          fromColumnId: true,
+          toColumnId: true,
+          fromColumn: { select: { name: true } },
+          toColumn: { select: { name: true } },
+        },
+      });
+    } catch (error) {
+      if (this.isPrismaError(error, "P2002")) {
+        throw new ConflictException("Transition already exists");
+      }
+      throw error;
+    }
+  }
+
+  async deleteTransition(boardId: number, transitionId: number): Promise<void> {
+    const result = await this.prismaService.boardColumnTransition.deleteMany({
+      where: { id: transitionId, boardId },
+    });
+    if (result.count !== 1) {
+      throw new NotFoundException("Transition not found");
+    }
+  }
+
+  async ensureTransition(
+    boardId: number,
+    fromColumnId: number,
+    toColumnId: number,
+  ) {
+    if (fromColumnId === toColumnId) {
+      return;
+    }
+    const count = await this.prismaService.boardColumnTransition.count({
+      where: { boardId },
+    });
+    if (count === 0) {
+      return;
+    }
+    const allowed = await this.prismaService.boardColumnTransition.findUnique({
+      where: {
+        boardId_fromColumnId_toColumnId: {
+          boardId,
+          fromColumnId,
+          toColumnId,
+        },
+      },
+      select: { id: true },
+    });
+    if (!allowed) {
+      throw new ConflictException("This column transition is not allowed");
+    }
+  }
+
+  private isPrismaError(error: unknown, code: string): boolean {
+    return (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === code
+    );
   }
 }

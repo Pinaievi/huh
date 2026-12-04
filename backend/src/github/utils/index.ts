@@ -30,24 +30,23 @@ export function parseGithubRepoUrl(url: string): {
   return { owner, name };
 }
 
-export function extractTaskIds(message: string | null): number[] {
+export function extractTaskReferences(
+  message: string | null,
+  boardCode: string,
+): number[] {
   if (!message) {
     return [];
   }
-
+  const escapedCode = boardCode.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const ids = new Set<number>();
-  for (const match of message.matchAll(/#(\d+)/g)) {
+  const prefixed = new RegExp(`\\b${escapedCode}-(\\d+)\\b`, "gi");
+  for (const match of message.matchAll(prefixed)) {
     const raw = match[1];
-    if (!raw) {
-      continue;
-    }
-
-    const id = Number(raw);
+    const id = raw ? Number(raw) : NaN;
     if (Number.isInteger(id) && id > 0) {
       ids.add(id);
     }
   }
-
   return [...ids];
 }
 

@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
+import { randomBytes } from "node:crypto";
 import { PrismaService } from "src/database/prisma.service";
 import { DEFAULT_BOARD_COLUMNS } from "src/board-column/constants/default-columns";
 import { CreateBoardDto } from "../dto/create-board.dto";
@@ -8,6 +9,7 @@ import { UpdateBoardDto } from "../dto/update-board.dto";
 const boardSelect = {
   id: true,
   name: true,
+  code: true,
   allowEditOthers: true,
   createdAt: true,
   updatedAt: true,
@@ -18,21 +20,45 @@ export class BoardService {
   constructor(private readonly prismaService: PrismaService) {}
 
   async create(userId: number, dto: CreateBoardDto) {
-    return this.prismaService.board.create({
-      data: {
-        ...dto,
-        members: {
-          create: {
-            userId,
-            role: "OWNER",
+    const base = (dto.name ?? "BRD")
+      .toUpperCase()
+      .replace(/[^A-Z]/g, "")
+      .slice(0, 3)
+      .padEnd(3, "X");
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const code =
+        attempt === 0
+          ? base
+          : `${base}-${randomBytes(2).toString("hex").toUpperCase()}`;
+      try {
+        return await this.prismaService.board.create({
+          data: {
+            ...dto,
+            code,
+            members: {
+              create: {
+                userId,
+                role: "OWNER",
+              },
+            },
+            columns: {
+              create: DEFAULT_BOARD_COLUMNS,
+            },
           },
-        },
-        columns: {
-          create: DEFAULT_BOARD_COLUMNS,
-        },
-      },
-      select: boardSelect,
-    });
+          select: boardSelect,
+        });
+      } catch (error) {
+        if (
+          !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+          error.code !== "P2002"
+        ) {
+          throw error;
+        }
+      }
+    }
+
+    throw new Error("Could not allocate a unique board code");
   }
 
   async findAll(userId: number) {

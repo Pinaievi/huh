@@ -10,6 +10,7 @@ import {
 
 const reminderSelect = {
   id: true,
+  issueNumber: true,
   boardId: true,
   creatorId: true,
   title: true,
@@ -17,6 +18,7 @@ const reminderSelect = {
   board: {
     select: {
       name: true,
+      code: true,
     },
   },
   assignees: {
@@ -127,6 +129,7 @@ export class DeadlineReminderService {
               board_id: task.boardId,
               board_name: task.board.name,
               task_id: task.id,
+              task_ref: `${task.board.code}-${task.issueNumber}`,
               task_title: task.title,
               deadline: task.deadline!.toISOString(),
             },
