@@ -7,6 +7,7 @@ import {
 import { Worker } from "bullmq";
 import { RedisConfig } from "../../config.js";
 import { TELEGRAM_NOTIFICATION_QUEUE } from "../constants.js";
+import { TelegramMessageMapper } from "../mappers/telegram-message.mapper.js";
 import { TelegramNotificationJob } from "../notification.types.js";
 import { NotificationService } from "./notification.service.js";
 import { TelegramService } from "./telegram.service.js";
@@ -19,6 +20,7 @@ export class TelegramWorker implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly redisConfig: RedisConfig,
     private readonly telegramService: TelegramService,
+    private readonly telegramMessageMapper: TelegramMessageMapper,
     private readonly notificationService: NotificationService,
   ) {}
 
@@ -26,9 +28,11 @@ export class TelegramWorker implements OnModuleInit, OnModuleDestroy {
     this.worker = new Worker<TelegramNotificationJob>(
       TELEGRAM_NOTIFICATION_QUEUE,
       async (job) => {
+        const message = this.telegramMessageMapper.map(job.data);
         await this.telegramService.sendMessage(
           job.data.chatId,
-          this.formatMessage(job.data),
+          message.text,
+          message.parseMode,
         );
         await this.notificationService.markTelegramDelivered(
           job.data.notificationId,
@@ -51,15 +55,6 @@ export class TelegramWorker implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy() {
     await this.worker?.close();
-  }
-
-  private formatMessage(data: TelegramNotificationJob): string {
-    const payload =
-      data.payload && typeof data.payload === "object"
-        ? JSON.stringify(data.payload)
-        : String(data.payload ?? "");
-
-    return `${data.type ?? "NOTIFICATION"}\n${payload}`;
   }
 
   private redisConnection() {

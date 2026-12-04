@@ -8,7 +8,7 @@ import {
 import {
   nextLink,
   parseApiCommit,
-  readErrorMessage,
+  readGithubError,
   readNumber,
   readObject,
   readRateLimitReset,
@@ -201,8 +201,13 @@ export class GithubClient {
     }
 
     const rateLimitReset = readRateLimitReset(response);
-    const detail = await readErrorMessage(response);
-    throw new GithubRequestError(detail, response.status, rateLimitReset);
+    const detail = await readGithubError(response);
+    throw new GithubRequestError(
+      detail.message,
+      response.status,
+      rateLimitReset,
+      detail.errors,
+    );
   }
 }
 
@@ -211,6 +216,7 @@ export class GithubRequestError extends Error {
     message: string,
     readonly status: number,
     readonly rateLimitReset: Date | null,
+    readonly errors: unknown[] = [],
   ) {
     super(message);
     this.name = "GithubRequestError";

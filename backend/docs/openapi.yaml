@@ -589,6 +589,30 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/boards/{boardId}/sprints/{sprintId}/report:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/SprintId'
+    get:
+      tags: [sprints]
+      summary: Get the sprint report saved when the sprint was completed
+      operationId: getSprintReport
+      responses:
+        '200':
+          description: Frozen sprint statistics. Later task edits do not change this report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SprintReport'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Sprint does not exist, or it has not been completed yet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /api/boards/{boardId}/tasks:
     parameters:
       - $ref: '#/components/parameters/BoardId'
@@ -1061,6 +1085,18 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Notification'
+  /api/notifications/stream:
+    get:
+      tags: [notifications]
+      summary: Stream new notifications for the current user
+      operationId: streamNotifications
+      responses:
+        '200':
+          description: Server-sent events stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
   /api/notifications/telegram/link:
     post:
       tags: [notifications]
@@ -1081,6 +1117,18 @@ paths:
       responses:
         '200':
           description: Telegram connection status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelegramStatus'
+  /api/notifications/telegram:
+    delete:
+      tags: [notifications]
+      summary: Disconnect Telegram from the current user
+      operationId: unlinkTelegram
+      responses:
+        '200':
+          description: Telegram disconnected
           content:
             application/json:
               schema:
@@ -1350,6 +1398,8 @@ components:
         name:
           type: string
           nullable: true
+        code:
+          type: string
         allowEditOthers:
           type: boolean
         createdAt:
@@ -1529,14 +1579,73 @@ components:
           nullable: true
         status:
           $ref: '#/components/schemas/SprintStatus'
+    SprintReport:
+      type: object
+      required:
+        [sprintId, boardId, name, startDate, endDate, totalTasks, doneTasks,
+         notDoneTasks, estimateMinutes, spentMinutes, tasks, createdAt]
+      properties:
+        sprintId:
+          type: integer
+        boardId:
+          type: integer
+        name:
+          type: string
+          nullable: true
+        startDate:
+          type: string
+          format: date-time
+          nullable: true
+        endDate:
+          type: string
+          format: date-time
+          nullable: true
+        totalTasks:
+          type: integer
+        doneTasks:
+          type: integer
+        notDoneTasks:
+          type: integer
+        estimateMinutes:
+          type: integer
+          description: Sum of task estimates at completion. Missing estimates count as 0.
+        spentMinutes:
+          type: integer
+          description: Sum of time logged on sprint tasks at completion.
+        tasks:
+          type: array
+          items:
+            type: object
+            required:
+              [id, title, estimateMinutes, spentMinutes, completed, columnKind]
+            properties:
+              id:
+                type: integer
+              title:
+                type: string
+                nullable: true
+              estimateMinutes:
+                type: integer
+                nullable: true
+              spentMinutes:
+                type: integer
+              completed:
+                type: boolean
+              columnKind:
+                $ref: '#/components/schemas/BoardColumnKind'
+        createdAt:
+          type: string
+          format: date-time
     Task:
       type: object
       required:
-        [id, boardId, columnId, sprintId, creatorId, parentTaskId, title,
-         description, estimateMinutes, spentMinutes, position, completedAt,
+        [id, boardId, issueNumber, columnId, sprintId, creatorId, parentTaskId, title,
+         description, estimateMinutes, spentMinutes, deadline, position, completedAt,
          createdAt, updatedAt, column, assignees]
       properties:
         id:
+          type: integer
+        issueNumber:
           type: integer
         boardId:
           type: integer
@@ -1561,6 +1670,10 @@ components:
           nullable: true
         spentMinutes:
           type: integer
+        deadline:
+          type: string
+          format: date-time
+          nullable: true
         position:
           type: integer
         completedAt:
@@ -1622,6 +1735,10 @@ components:
           type: integer
           minimum: 0
           nullable: true
+        deadline:
+          type: string
+          format: date-time
+          nullable: true
         position:
           type: integer
           minimum: 0
@@ -1650,6 +1767,13 @@ components:
         estimateMinutes:
           type: integer
           minimum: 0
+          nullable: true
+        spentMinutes:
+          type: integer
+          minimum: 0
+        deadline:
+          type: string
+          format: date-time
           nullable: true
         position:
           type: integer
@@ -1809,7 +1933,15 @@ components:
         type:
           type: string
           nullable: true
-          enum: [TASK_CHANGED, SPRINT_FINISHED]
+          enum: [TASK_CHANGED, SPRINT_FINISHED, TASK_DEADLINE_SOON, TASK_OVERDUE, SPRINT_ENDING_SOON]
+          description: >
+            TASK_CHANGED payload is
+            { task_id, task_title, changed_by, changes: { field: [old, new] } }.
+            TASK_DEADLINE_SOON and TASK_OVERDUE payload is
+            { board_id, board_name, task_id, task_title, deadline }.
+            SPRINT_FINISHED payload is { sprint_id, sprint_name, done, not_done }.
+            SPRINT_ENDING_SOON payload is
+            { board_id, board_name, sprint_id, sprint_name, end_date }.
         payload:
           nullable: true
         channel:

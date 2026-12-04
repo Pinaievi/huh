@@ -30,24 +30,23 @@ export function parseGithubRepoUrl(url: string): {
   return { owner, name };
 }
 
-export function extractTaskIds(message: string | null): number[] {
+export function extractTaskReferences(
+  message: string | null,
+  boardCode: string,
+): number[] {
   if (!message) {
     return [];
   }
-
+  const escapedCode = boardCode.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const ids = new Set<number>();
-  for (const match of message.matchAll(/#(\d+)/g)) {
+  const prefixed = new RegExp(`\\b${escapedCode}-(\\d+)\\b`, "gi");
+  for (const match of message.matchAll(prefixed)) {
     const raw = match[1];
-    if (!raw) {
-      continue;
-    }
-
-    const id = Number(raw);
+    const id = raw ? Number(raw) : NaN;
     if (Number.isInteger(id) && id > 0) {
       ids.add(id);
     }
   }
-
   return [...ids];
 }
 
@@ -141,18 +140,33 @@ export function readRateLimitReset(response: Response): Date | null {
   return new Date(Date.now() + 60_000);
 }
 
-export async function readErrorMessage(response: Response): Promise<string> {
+export async function readGithubError(response: Response): Promise<{
+  message: string;
+  errors: unknown[];
+}> {
+  const fallback = `GitHub request failed with status ${response.status}`;
   try {
     const body: unknown = await response.json();
     const message = readString(body, "message");
+    const errors = readErrorList(body);
+    const details = errors.flatMap((error) => {
+      const detail = formatGithubError(error);
+      return detail ? [detail] : [];
+    });
+    if (message && details.length > 0) {
+      return { message: `${message}: ${details.join("; ")}`, errors };
+    }
     if (message) {
-      return message;
+      return { message, errors };
+    }
+    if (details.length > 0) {
+      return { message: details.join("; "), errors };
     }
   } catch {
-    return `GitHub request failed with status ${response.status}`;
+    return { message: fallback, errors: [] };
   }
 
-  return `GitHub request failed with status ${response.status}`;
+  return { message: fallback, errors: [] };
 }
 
 export function nextLink(header: string | null): string | null {
@@ -222,6 +236,39 @@ export function readNumber(value: unknown, key: string): number | null {
 
   const nested = value[key];
   return typeof nested === "number" && Number.isInteger(nested) ? nested : null;
+}
+
+function readErrorList(body: unknown): unknown[] {
+  if (!isRecord(body) || !Array.isArray(body.errors)) {
+    return [];
+  }
+
+  return body.errors;
+}
+
+function formatGithubError(error: unknown): string | null {
+  if (typeof error === "string") {
+    const message = error.trim();
+    return message || null;
+  }
+  if (!isRecord(error)) {
+    return null;
+  }
+
+  const message = typeof error.message === "string" ? error.message.trim() : "";
+  const field = typeof error.field === "string" ? error.field.trim() : "";
+  if (field && message) {
+    return `${field}: ${message}`;
+  }
+  if (message) {
+    return message;
+  }
+
+  const code = typeof error.code === "string" ? error.code.trim() : "";
+  const resource =
+    typeof error.resource === "string" ? error.resource.trim() : "";
+  const summary = [resource, field, code].filter(Boolean).join(" ");
+  return summary || null;
 }
 
 function parseDate(value: string | null): Date | null {
