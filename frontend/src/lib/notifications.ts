@@ -45,6 +45,8 @@ export function isOwnAction(notification: AppNotification, userId: number | null
 function taskLabel(payload: Record<string, unknown>): string {
   const title = typeof payload.task_title === "string" ? payload.task_title.trim() : "";
   if (title) return title;
+  const ref = typeof payload.task_ref === "string" ? payload.task_ref.trim() : "";
+  if (ref) return ref;
   const id = positiveInt(payload.task_id);
   return id !== null ? `Task ${id}` : "A task";
 }

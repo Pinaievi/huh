@@ -5,6 +5,7 @@ import { SprintDialog } from "../../components/SprintDialog";
 import { useBoardContext } from "../../hooks/useBoard";
 import type { SprintFolder } from "../../lib/sprints";
 import { formatDateRange, pickerOrder, sprintFolders, sprintName, sprintOptionLabel } from "../../lib/sprints";
+import { taskRef } from "../../lib/taskRef";
 import { columnTone, toneStyle } from "../../lib/tone";
 
 const STATUS_WORD: Record<Sprint["status"], string> = {
@@ -138,6 +139,7 @@ export function ListView() {
                     return (
                       <tr key={task.id}>
                         <td>
+                          <span className="row-ref mono">{taskRef(board.code, task)}</span>
                           <button className="row-title" type="button" onClick={() => openTask(task.id)}>
                             {title}
                           </button>

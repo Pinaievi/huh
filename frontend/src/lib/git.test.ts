@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commitUrl, firstLine, formatWhen, isGithubUrl, repoName, shortSha, timeAgo } from "./git";
+import { commitUrl, findUnlinked, firstLine, formatWhen, isGithubUrl, repoName, shortSha, timeAgo } from "./git";
 
 describe("isGithubUrl", () => {
   it("accepts repository urls", () => {
@@ -58,5 +58,47 @@ describe("time", () => {
     expect(formatWhen(null)).toBe("—");
     expect(formatWhen("garbage")).toBe("—");
     expect(formatWhen("2026-11-10T10:00:00Z")).toMatch(/^Nov 1\d, \d{2}:\d{2}$/);
+  });
+});
+
+describe("findUnlinked", () => {
+  // Newest first, one minute apart, like the server's list.
+  const commit = (id: number) => ({
+    id,
+    repositoryId: 1,
+    sha: String(id),
+    message: null,
+    authorName: null,
+    authorUserId: null,
+    committedAt: new Date(Date.UTC(2026, 11, 1) - id * 60_000).toISOString(),
+  });
+  const server = (ids: number[]) => {
+    const calls: number[] = [];
+    const fetch = async (offset: number, limit: number) => {
+      calls.push(offset);
+      return ids.slice(offset, offset + limit).map(commit);
+    };
+    return { calls, fetch };
+  };
+
+  it("returns the shown commits that are in the unlinked list", async () => {
+    const { fetch } = server([2, 4]);
+    expect([...(await findUnlinked([1, 2, 3, 4].map(commit), fetch))]).toEqual([2, 4]);
+  });
+
+  it("reads further pages only until it passes the oldest shown commit", async () => {
+    const ids = Array.from({ length: 400 }, (_, i) => i + 1);
+    const first = server(ids);
+    expect((await findUnlinked([commit(5), commit(500)], first.fetch)).has(5)).toBe(true);
+    expect(first.calls).toEqual([0, 100, 200, 300, 400]);
+    const second = server(ids);
+    await findUnlinked([commit(0), commit(150)], second.fetch);
+    expect(second.calls).toEqual([0, 100]);
+  });
+
+  it("asks nothing when nothing is shown", async () => {
+    const { calls, fetch } = server([1]);
+    expect((await findUnlinked([], fetch)).size).toBe(0);
+    expect(calls).toEqual([]);
   });
 });

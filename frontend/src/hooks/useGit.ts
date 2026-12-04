@@ -9,9 +9,13 @@ import {
   updateRepositoryToken,
 } from "../api/github";
 import type { Commit, Repository } from "../api/github";
+import { findUnlinked } from "../lib/git";
 import { errorText } from "./useBoard";
 
 const PAGE_SIZE = 30;
+
+/** A commit of the Git page; `linked` says it already belongs to a task. */
+export type ListedCommit = Commit & { linked: boolean };
 
 const gitError = (error: unknown, fallback: string): string =>
   error instanceof ApiError && error.status === 503
@@ -23,7 +27,7 @@ export function useGit(boardId: number) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [unlinkedOnly, setUnlinkedOnly] = useState(false);
-  const [commits, setCommits] = useState<Commit[]>([]);
+  const [commits, setCommits] = useState<ListedCommit[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [commitsLoading, setCommitsLoading] = useState(false);
   const [commitsError, setCommitsError] = useState<string | null>(null);
@@ -56,8 +60,16 @@ export function useGit(boardId: number) {
       setCommitsLoading(true);
       setCommitsError(null);
       try {
-        const page = await listCommits(boardId, repositoryId, { unlinked, limit: PAGE_SIZE, offset });
+        const loaded = await listCommits(boardId, repositoryId, { unlinked, limit: PAGE_SIZE, offset });
+        // With the filter on, every commit is unlinked. If this lookup fails, the commits are
+        // still shown, only without the mark.
+        const free = unlinked
+          ? null
+          : await findUnlinked(loaded, (from, limit) =>
+              listCommits(boardId, repositoryId, { unlinked: true, limit, offset: from }),
+            ).catch(() => null);
         if (request !== latestRequest.current) return;
+        const page = loaded.map((commit) => ({ ...commit, linked: free !== null && !free.has(commit.id) }));
         setCommits((current) => {
           if (offset === 0) return page;
           const known = new Set(current.map((commit) => commit.id));
@@ -143,7 +155,11 @@ export function useGit(boardId: number) {
     async (commit: Commit, taskId: number): Promise<string | null> => {
       try {
         await linkCommit(boardId, commit.id, taskId);
-        if (unlinkedOnly) setCommits((current) => current.filter((item) => item.id !== commit.id));
+        setCommits((current) =>
+          unlinkedOnly
+            ? current.filter((item) => item.id !== commit.id)
+            : current.map((item) => (item.id === commit.id ? { ...item, linked: true } : item)),
+        );
         return null;
       } catch (e) {
         return gitError(e, "Could not link the commit.");

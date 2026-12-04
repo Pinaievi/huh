@@ -28,6 +28,7 @@ const task = (id: number, over: Partial<Task> = {}): Task => ({
   createdAt: new Date(2026, 10, 2, 9, 5).toISOString(),
   completedAt: null,
   deadline: null,
+  issueNumber: 1,
   position: id,
   assignees: [],
   ...over,

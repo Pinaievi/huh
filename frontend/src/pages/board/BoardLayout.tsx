@@ -8,6 +8,7 @@ import { TaskDialog } from "../../components/TaskDialog";
 import { useBoard } from "../../hooks/useBoard";
 import type { BoardContext } from "../../hooks/useBoard";
 import { sprintName } from "../../lib/sprints";
+import { matchesTask } from "../../lib/taskRef";
 
 export function BoardLayout() {
   const { boardId: rawId } = useParams();
@@ -69,10 +70,7 @@ export function BoardLayout() {
       { replace: true },
     );
 
-  const needle = query.trim().toLowerCase();
-  const visibleTasks = needle
-    ? tasks.filter((task) => (task.title ?? "").toLowerCase().includes(needle))
-    : tasks;
+  const visibleTasks = query.trim() ? tasks.filter((task) => matchesTask(task, board?.code, query)) : tasks;
 
   const context: BoardContext | null = board
     ? {
@@ -182,6 +180,7 @@ export function BoardLayout() {
         <TaskDialog
           key={openTaskData.id}
           boardId={boardId}
+          boardCode={board?.code}
           task={openTaskData}
           columns={columns}
           allTasks={tasks}

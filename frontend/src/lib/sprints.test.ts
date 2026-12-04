@@ -20,7 +20,7 @@ import {
   resultLabel,
   sortNewestFirst,
   sortOldestFirst,
-  sprintFolders,
+  sprintFolders, tasksWithoutSprint,
   sprintOptionLabel,
   sprintStats,
   sprintWeeks,
@@ -53,6 +53,7 @@ const task = (
   createdAt: "2026-11-01T00:00:00.000Z",
   completedAt: null,
   deadline: null,
+  issueNumber: 1,
   position: id,
   assignees: [],
 });
@@ -266,6 +267,13 @@ describe("deadlines and folders", () => {
   it("has no deadline without dates or open sprints", () => {
     expect(nearestDeadline([], "2026-11-17")).toBeNull();
     expect(nearestDeadline([sp(1, "ACTIVE", null), sp(2, "COMPLETED", day("2026-12-01"))], "2026-11-17")).toBeNull();
+  });
+
+  it("counts only tasks outside every sprint, not those of finished ones", () => {
+    const list = [sp(1, "COMPLETED", null), sp(2, "ACTIVE", null), sp(3, "PLANNED", null)];
+    const tasks = [task(1, 1, 1, null), task(2, 1, 2, null), task(3, 1, 3, null), task(4, 1, null, null)];
+    expect(tasksWithoutSprint(tasks, list)).toBe(1);
+    expect(tasksWithoutSprint(tasks.slice(0, 3), list)).toBe(0);
   });
 
   it("groups tasks into sprint folders and a last folder for tasks without a sprint", () => {

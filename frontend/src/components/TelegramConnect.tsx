@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { createTelegramLink, getTelegramStatus } from "../api/notifications";
+import { createTelegramLink, getTelegramStatus, unlinkTelegram } from "../api/notifications";
 import type { TelegramLink } from "../api/notifications";
 import { useAuth } from "../auth/AuthContext";
 import { errorText } from "../hooks/useBoard";
@@ -9,8 +9,13 @@ const POLL_MS = 3_000;
 const BOT_USERNAME = import.meta.env.VITE_TELEGRAM_BOT_USERNAME as string | undefined;
 
 /** Links the account to the Synchro Telegram bot: get a code, send it to the bot, wait for the answer. */
-export function TelegramConnect() {
-  const { user, refreshUser } = useAuth();
+interface TelegramConnectProps {
+  /** Called after Telegram was disconnected and reminders went back to the site. */
+  onDisconnected?(): void;
+}
+
+export function TelegramConnect({ onDisconnected }: TelegramConnectProps = {}) {
+  const { user, refreshUser, updateProfile } = useAuth();
   const connected = Boolean(user?.telegramChatId);
   const [link, setLink] = useState<TelegramLink | null>(null);
   const [expired, setExpired] = useState(false);
@@ -67,6 +72,23 @@ export function TelegramConnect() {
     }
   };
 
+  const disconnect = async () => {
+    if (!window.confirm("Disconnect Telegram? Reminders will be shown on the site instead.")) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await unlinkTelegram();
+      // Without a chat the server already sends everything to the site; the setting should say so too.
+      if (user?.notificationChannel === "TELEGRAM") await updateProfile({ notificationChannel: "WEB" });
+      else await refreshUser();
+      onDisconnected?.();
+    } catch (e) {
+      setError(errorText(e, "Could not disconnect Telegram."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -82,6 +104,16 @@ export function TelegramConnect() {
         <p className="muted small">
           Telegram is connected <span className="mono">· chat {user?.telegramChatId}</span>
         </p>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="profile-actions">
+          <button className="button button-secondary button-small" type="button" disabled={busy} onClick={() => void disconnect()}>
+            {busy ? "Disconnecting…" : "Disconnect Telegram"}
+          </button>
+        </div>
       </div>
     );
   }

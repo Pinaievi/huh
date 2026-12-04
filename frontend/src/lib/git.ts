@@ -1,4 +1,4 @@
-import type { Repository } from "../api/github";
+import type { Commit, Repository } from "../api/github";
 
 const GITHUB_URL = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\.git)?\/?$/;
 
@@ -16,6 +16,30 @@ export const commitUrl = (repo: Pick<Repository, "owner" | "name">, sha: string)
 export function firstLine(message: string | null): string {
   const line = (message ?? "").split(/\r?\n/, 1)[0]?.trim() ?? "";
   return line === "" ? "(no message)" : line;
+}
+
+/** The largest page the server gives. */
+export const UNLINKED_PAGE = 100;
+
+/**
+ * Which of the shown commits have no task. The server tells this only through its "unlinked"
+ * list, so that list (newest first) is read until it has passed the oldest shown commit.
+ */
+export async function findUnlinked(
+  shown: Commit[],
+  fetchUnlinked: (offset: number, limit: number) => Promise<Commit[]>,
+): Promise<Set<number>> {
+  const found = new Set<number>();
+  if (shown.length === 0) return found;
+  const wanted = new Set(shown.map((commit) => commit.id));
+  const oldest = Math.min(...shown.map((commit) => Date.parse(commit.committedAt ?? "")).filter(Number.isFinite));
+  for (let offset = 0; ; offset += UNLINKED_PAGE) {
+    const page = await fetchUnlinked(offset, UNLINKED_PAGE);
+    for (const commit of page) if (wanted.has(commit.id)) found.add(commit.id);
+    if (page.length < UNLINKED_PAGE || found.size === wanted.size) return found;
+    // Strictly older: commits with the same time may come in either order.
+    if (Date.parse(page[page.length - 1]?.committedAt ?? "") < oldest) return found;
+  }
 }
 
 const MINUTE = 60_000;

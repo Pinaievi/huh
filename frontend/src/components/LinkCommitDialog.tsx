@@ -3,15 +3,17 @@ import type { FormEvent } from "react";
 import type { Commit } from "../api/github";
 import type { Task } from "../api/tasks";
 import { firstLine, shortSha } from "../lib/git";
+import { taskRef } from "../lib/taskRef";
 
 interface LinkCommitDialogProps {
   commit: Commit;
+  boardCode: string;
   tasks: Task[];
   onLink(taskId: number): Promise<string | null>;
   onClose(): void;
 }
 
-export function LinkCommitDialog({ commit, tasks, onLink, onClose }: LinkCommitDialogProps) {
+export function LinkCommitDialog({ commit, boardCode, tasks, onLink, onClose }: LinkCommitDialogProps) {
   const [taskId, setTaskId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,7 +62,7 @@ export function LinkCommitDialog({ commit, tasks, onLink, onClose }: LinkCommitD
             <option value="">Choose a task…</option>
             {sorted.map((task) => (
               <option key={task.id} value={task.id}>
-                #{task.id} {task.title ?? `Task ${task.id}`}
+                {taskRef(boardCode, task)} {task.title ?? `Task ${task.id}`}
               </option>
             ))}
           </select>

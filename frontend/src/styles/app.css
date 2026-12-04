@@ -2820,3 +2820,94 @@
 .task-dialog-side .link-button {
   margin-top: 8px;
 }
+
+/* Task codes such as MAI-3 */
+
+.card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.row-ref {
+  margin-right: 12px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* Column rules */
+
+.rules-dialog {
+  max-width: 560px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+
+.rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rules-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--sunken);
+}
+
+.rules-row legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.rules-targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rules-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.rules-target[data-checked] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.rules-target input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.rules-target:has(input:disabled) {
+  cursor: not-allowed;
+}
+
+.rules-saving {
+  margin-right: auto;
+  align-self: center;
+}

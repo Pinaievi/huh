@@ -157,7 +157,7 @@ function NotificationsCard() {
           ))}
         </fieldset>
 
-        <TelegramConnect />
+        <TelegramConnect onDisconnected={() => setChannel("WEB")} />
 
         {error && (
           <p className="form-error" role="alert">

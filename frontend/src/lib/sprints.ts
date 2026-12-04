@@ -228,6 +228,11 @@ export function sprintFolders(tasks: Task[], sprints: Sprint[]): SprintFolder[] 
   return folders;
 }
 
+/** How many tasks sit in no sprint folder at all. Tasks of other sprints, finished ones too, do not count. */
+export function tasksWithoutSprint(tasks: Task[], sprints: Sprint[]): number {
+  return sprintFolders(tasks, sprints).find((folder) => folder.sprint === null)?.tasks.length ?? 0;
+}
+
 /** Sprints in the order a picker should list them: active first, then planned, then completed. */
 export const pickerOrder = (sprints: Sprint[]): Sprint[] => [
   ...sortNewestFirst(sprints.filter((s) => s.status === "ACTIVE")),

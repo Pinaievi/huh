@@ -8,6 +8,7 @@ import { TokenDialog } from "../../components/TokenDialog";
 import { useBoardContext } from "../../hooks/useBoard";
 import { useGit } from "../../hooks/useGit";
 import { firstLine, formatWhen, isGithubUrl, repoName, shortSha, timeAgo } from "../../lib/git";
+import { taskRef } from "../../lib/taskRef";
 import { toneStyle, userTone } from "../../lib/tone";
 
 const STATUS_TONE: Record<Repository["status"], string> = {
@@ -258,17 +259,23 @@ export function GitView() {
                       <span className="mono">{formatWhen(commit.committedAt)}</span>
                     </div>
                   </div>
-                  <button
-                    className="button button-secondary button-small"
-                    type="button"
-                    disabled={allTasks.length === 0}
-                    onClick={() => {
-                      setNotice(null);
-                      setLinking(commit);
-                    }}
-                  >
-                    Link to task
-                  </button>
+                  {commit.linked ? (
+                    <span className="status-badge" style={toneStyle(STATUS_TONE.ACTIVE)}>
+                      Linked
+                    </span>
+                  ) : (
+                    <button
+                      className="button button-secondary button-small"
+                      type="button"
+                      disabled={allTasks.length === 0}
+                      onClick={() => {
+                        setNotice(null);
+                        setLinking(commit);
+                      }}
+                    >
+                      Link to task
+                    </button>
+                  )}
                 </div>
               ))}
               {git.commitsLoading && <p className="muted small member-empty">Loading…</p>}
@@ -290,14 +297,16 @@ export function GitView() {
           <div className="role-item">
             <div className="role-name">Mention a task</div>
             <div className="role-text">
-              Write the task number in a commit message, for example <span className="mono">fix login #12</span>, and
-              the commit is attached to task 12 on this board.
+              Write the task code in a commit message, for example{" "}
+              <span className="mono">fix login {board.code}-12</span>, and the commit is attached to task{" "}
+              {board.code}-12 on this board. Every task shows its code on its card and in its window.
             </div>
           </div>
           <div className="role-item">
             <div className="role-name">Link by hand</div>
             <div className="role-text">
-              Use “Link to task” for commits that do not mention one. Linked commits show up in the task window.
+              Use “Link to task” for commits that do not mention one. Commits that have a task are marked “Linked” and
+              show up in the task window.
             </div>
           </div>
           <div className="role-item">
@@ -323,10 +332,12 @@ export function GitView() {
         <LinkCommitDialog
           key={linking.id}
           commit={linking}
+          boardCode={board.code}
           tasks={allTasks}
           onLink={async (taskId) => {
             const failure = await git.link(linking, taskId);
-            if (!failure) setNotice(`Linked ${shortSha(linking.sha)} to task #${taskId}.`);
+            const task = allTasks.find((item) => item.id === taskId);
+            if (!failure) setNotice(`Linked ${shortSha(linking.sha)} to ${task ? taskRef(board.code, task) : "the task"}.`);
             return failure;
           }}
           onClose={() => setLinking(null)}

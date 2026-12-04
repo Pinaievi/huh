@@ -41,3 +41,5 @@ export const markAllNotificationsRead = () =>
 export const createTelegramLink = () => api<TelegramLink>("POST", "/notifications/telegram/link");
 
 export const getTelegramStatus = () => api<TelegramStatus>("GET", "/notifications/telegram/status");
+
+export const unlinkTelegram = () => api<TelegramStatus>("DELETE", "/notifications/telegram");

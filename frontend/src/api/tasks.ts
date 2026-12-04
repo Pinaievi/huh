@@ -1,4 +1,5 @@
 import { api } from "./client";
+import type { ColumnTransition } from "../lib/transitions";
 
 export interface Column {
   id: number;
@@ -15,6 +16,8 @@ export interface Assignee {
 
 export interface Task {
   id: number;
+  /** The task's number on its board; with the board code it makes "MAI-3". */
+  issueNumber: number;
   columnId: number;
   creatorId: number;
   sprintId: number | null;
@@ -42,6 +45,15 @@ export type TaskChanges = {
 
 export const listColumns = (boardId: number) =>
   api<Column[]>("GET", `/boards/${boardId}/columns`);
+
+export const listTransitions = (boardId: number) =>
+  api<ColumnTransition[]>("GET", `/boards/${boardId}/columns/transitions`);
+
+export const createTransition = (boardId: number, fromColumnId: number, toColumnId: number) =>
+  api<ColumnTransition>("POST", `/boards/${boardId}/columns/transitions`, { fromColumnId, toColumnId });
+
+export const deleteTransition = (boardId: number, transitionId: number) =>
+  api("DELETE", `/boards/${boardId}/columns/transitions/${transitionId}`);
 
 export const listTasks = (boardId: number) => api<Task[]>("GET", `/boards/${boardId}/tasks`);
 

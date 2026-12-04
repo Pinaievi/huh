@@ -8,11 +8,13 @@ import { columnTone, toneStyle, userTone } from "../lib/tone";
 import { pickerOrder, sprintOptionLabel } from "../lib/sprints";
 import { Icon } from "./Icon";
 import { TaskCommits } from "./TaskCommits";
+import { taskRef } from "../lib/taskRef";
 import { formatEstimate, hoursInputToMinutes, minutesToHoursInput } from "../lib/estimate";
 import { deadlineState, formatDeadline, fromDeadlineInputs, toDeadlineInputs } from "../lib/deadline";
 
 interface TaskDialogProps {
   boardId: number;
+  boardCode?: string;
   task: Task;
   columns: Column[];
   allTasks: Task[];
@@ -30,6 +32,7 @@ const nameOf = (user: { username: string | null; email: string }) => user.userna
 
 export function TaskDialog({
   boardId,
+  boardCode,
   task,
   columns,
   allTasks,
@@ -173,7 +176,9 @@ export function TaskDialog({
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="task-dialog-head">
-          <span className="mono">#{task.id}</span>
+          <span className="mono" title="Write this code in a commit message to link the commit to the task">
+            {taskRef(boardCode, task)}
+          </span>
           {column && (
             <span className="status-badge" style={toneStyle(columnTone(column))}>
               {column.name ?? `Column ${column.id}`}

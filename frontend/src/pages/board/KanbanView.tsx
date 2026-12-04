@@ -21,11 +21,13 @@ import type {
 import type { Column, Task } from "../../api/tasks";
 import { AddColumn } from "../../components/AddColumn";
 import { ColumnHeader } from "../../components/ColumnHeader";
+import { ColumnRulesDialog } from "../../components/ColumnRulesDialog";
 import { Icon } from "../../components/Icon";
 import { useBoardContext } from "../../hooks/useBoard";
 import { deadlineState, formatDeadline } from "../../lib/deadline";
+import { taskRef } from "../../lib/taskRef";
 import { sortedByPosition } from "../../lib/moveTask";
-import { formatDateRange, localToday, sprintEndNotice, sprintName, timeLeftLabel } from "../../lib/sprints";
+import { formatDateRange, localToday, sprintEndNotice, sprintName, tasksWithoutSprint, timeLeftLabel } from "../../lib/sprints";
 import { columnTone, toneStyle, userTone } from "../../lib/tone";
 
 const MAX_SEGMENTS = 12;
@@ -117,13 +119,14 @@ function assigneeOf(task: Task): { letter: string; id: number } | null {
 
 interface CardProps {
   task: Task;
+  boardCode: string;
   canMove: boolean;
   canDelete: boolean;
   onDelete(task: Task): void;
   onOpen(taskId: number): void;
 }
 
-function TaskCardBody({ task, canDelete, onDelete }: Omit<CardProps, "canMove" | "onOpen">) {
+function TaskCardBody({ task, boardCode, canDelete, onDelete }: Omit<CardProps, "canMove" | "onOpen">) {
   const assignee = assigneeOf(task);
   const state = deadlineState(task.deadline, task.completedAt);
 
@@ -133,13 +136,16 @@ function TaskCardBody({ task, canDelete, onDelete }: Omit<CardProps, "canMove" |
         <button className="card-title" type="button">
           {task.title ?? `Task ${task.id}`}
         </button>
-        {state !== null && (
-          <span className="deadline card-deadline mono" data-state={state}>
-            <Icon name="clock" size={12} />
-            {formatDeadline(task.deadline)}
-            {state === "overdue" && <span className="visually-hidden"> (overdue)</span>}
-          </span>
-        )}
+        <span className="card-meta mono">
+          <span className="card-ref">{taskRef(boardCode, task)}</span>
+          {state !== null && (
+            <span className="deadline card-deadline" data-state={state}>
+              <Icon name="clock" size={12} />
+              {formatDeadline(task.deadline)}
+              {state === "overdue" && <span className="visually-hidden"> (overdue)</span>}
+            </span>
+          )}
+        </span>
       </div>
       <div className="card-side">
         {assignee && (
@@ -165,7 +171,7 @@ function TaskCardBody({ task, canDelete, onDelete }: Omit<CardProps, "canMove" |
   );
 }
 
-function TaskCard({ task, canMove, canDelete, onDelete, onOpen }: CardProps) {
+function TaskCard({ task, boardCode, canMove, canDelete, onDelete, onOpen }: CardProps) {
   const drag = useDraggable({
     id: taskDragId(task),
     data: { type: "task", task },
@@ -192,13 +198,14 @@ function TaskCard({ task, canMove, canDelete, onDelete, onOpen }: CardProps) {
       {...(canMove ? drag.listeners : {})}
       {...(canMove ? drag.attributes : {})}
     >
-      <TaskCardBody task={task} canDelete={canDelete} onDelete={onDelete} />
+      <TaskCardBody task={task} boardCode={boardCode} canDelete={canDelete} onDelete={onDelete} />
     </article>
   );
 }
 
 interface ColumnProps {
   column: Column;
+  boardCode: string;
   cards: Task[];
   canMoveTask(task: Task): boolean;
   canDelete: boolean;
@@ -214,6 +221,7 @@ interface ColumnProps {
 
 function KanbanColumn({
   column,
+  boardCode,
   cards,
   canMoveTask,
   canDelete,
@@ -272,6 +280,7 @@ function KanbanColumn({
         <TaskCard
           key={task.id}
           task={task}
+          boardCode={boardCode}
           canMove={canMoveTask(task)}
           canDelete={canDelete}
           onDelete={onDelete}
@@ -290,6 +299,7 @@ export function KanbanView() {
     tasks,
     allTasks,
     activeSprint,
+    sprints,
     isOwner,
     canManageTask,
     remove,
@@ -302,6 +312,7 @@ export function KanbanView() {
     moveColumn,
     moveColumnToIndex,
   } = useBoardContext();
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [active, setActive] = useState<Task | null>(null);
   const [activeColumn, setActiveColumn] = useState<Column | null>(null);
   const justDragged = useRef(false);
@@ -311,11 +322,11 @@ export function KanbanView() {
     useSensor(KeyboardSensor, { coordinateGetter: keyboardCoordinates }),
   );
 
-  // The board shows the running sprint only; every other task lives in the List view.
+  // The board shows the running sprint only; the note under it points at tasks nobody put in a sprint.
   const inSprint = (task: Task) => activeSprint !== undefined && task.sprintId === activeSprint.id;
   const sprintTasks = tasks.filter(inSprint);
   const sprintAll = allTasks.filter(inSprint);
-  const outside = allTasks.length - sprintAll.length;
+  const loose = tasksWithoutSprint(allTasks, sprints);
   const doneIds = new Set(columns.filter((c) => c.kind === "DONE").map((c) => c.id));
   const done = sprintAll.filter((task) => doneIds.has(task.columnId)).length;
   const today = localToday();
@@ -387,6 +398,12 @@ export function KanbanView() {
           )}
         </div>
         <div className="board-title-side">
+          {canManageColumns && (
+            <button className="add-column" type="button" onClick={() => setRulesOpen(true)}>
+              <Icon name="arrow-right" />
+              Column rules
+            </button>
+          )}
           {canManageColumns && <AddColumn onAdd={addColumn} />}
           <Progress done={done} total={sprintAll.length} />
         </div>
@@ -432,6 +449,7 @@ export function KanbanView() {
             <KanbanColumn
               key={column.id}
               column={column}
+              boardCode={board.code}
               index={index}
               total={columns.length}
               canManage={canManageColumns}
@@ -458,15 +476,17 @@ export function KanbanView() {
             </div>
           ) : active ? (
             <article className="card-task overlay-card">
-              <TaskCardBody task={active} canDelete={false} onDelete={() => {}} />
+              <TaskCardBody task={active} boardCode={board.code} canDelete={false} onDelete={() => {}} />
             </article>
           ) : null}
         </DragOverlay>
       </DndContext>
 
-      {activeSprint && outside > 0 && (
+      {rulesOpen && <ColumnRulesDialog boardId={board.id} columns={columns} onClose={() => setRulesOpen(false)} />}
+
+      {activeSprint && loose > 0 && (
         <p className="muted small">
-          {outside} {outside === 1 ? "task is" : "tasks are"} not in this sprint. {outside === 1 ? "It is" : "They are"} in the{" "}
+          {loose} {loose === 1 ? "task is" : "tasks are"} not in any sprint. {loose === 1 ? "It is" : "They are"} in the{" "}
           <Link to={`/boards/${board.id}/list`}>List</Link>.
         </p>
       )}

@@ -3,6 +3,8 @@ import { api } from "./client";
 export interface Board {
   id: number;
   name: string | null;
+  /** Short code that starts every task code of the board, e.g. "MAI" in "MAI-3". */
+  code: string;
   allowEditOthers: boolean;
   createdAt: string;
 }

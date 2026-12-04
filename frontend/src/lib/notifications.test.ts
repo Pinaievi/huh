@@ -45,6 +45,11 @@ describe("describeNotification", () => {
     });
   });
 
+  it("names an untitled task by its code when the server sends one", () => {
+    const n = make({ payload: { task_id: 7, task_ref: "MAI-3", task_title: null, changes: { title: ["a", "b"] } } });
+    expect(describeNotification(n, 2).text).toBe("MAI-3 · changed: title");
+  });
+
   it("falls back to the task number when the title is missing", () => {
     const n = make({ payload: { task_id: 7, task_title: null, changes: { title: ["a", "b"] } } });
     expect(describeNotification(n, 2).text).toBe("Task 7 · changed: title");
