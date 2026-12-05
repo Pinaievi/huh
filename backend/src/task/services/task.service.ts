@@ -83,6 +83,11 @@ const taskSelect = {
       },
     },
   },
+  _count: {
+    select: {
+      comments: true,
+    },
+  },
 } satisfies Prisma.TaskSelect;
 
 const CREATED_FIELDS = [

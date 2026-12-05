@@ -17,4 +17,11 @@ export interface GithubRepoDetails {
 export interface CommitPage {
   commits: IncomingCommit[];
   complete: boolean;
+  etag: string | null;
+  notModified: boolean;
+}
+
+export interface GithubBranch {
+  name: string;
+  sha: string | null;
 }

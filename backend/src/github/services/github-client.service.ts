@@ -3,6 +3,7 @@ import { GITHUB_API, MAX_COMMIT_PAGES } from "../constants/index.js";
 import {
   CommitPage,
   GithubRepoDetails,
+  GithubBranch,
   IncomingCommit,
 } from "../types/index.js";
 import {
@@ -114,19 +115,41 @@ export class GithubClient {
     token: string,
     owner: string,
     name: string,
-  ): Promise<string[]> {
-    const body = await this.requestJson(
+    etag?: string | null,
+  ): Promise<{
+    branches: GithubBranch[];
+    etag: string | null;
+    notModified: boolean;
+  }> {
+    const response = await this.request(
       token,
       `${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/branches?per_page=100`,
+      {
+        headers: etag ? { "If-None-Match": etag } : undefined,
+      },
     );
+    if (response.status === 304) {
+      return { branches: [], etag: null, notModified: true };
+    }
+    const body = (await response.json()) as unknown;
     if (!Array.isArray(body)) {
-      return [];
+      return {
+        branches: [],
+        etag: response.headers.get("etag"),
+        notModified: false,
+      };
     }
 
-    return body.flatMap((item) => {
+    const branches = body.flatMap((item) => {
       const name = readString(item, "name");
-      return name ? [name] : [];
+      const sha = readString(readObject(item, "commit"), "sha");
+      return name ? [{ name, sha }] : [];
     });
+    return {
+      branches,
+      etag: response.headers.get("etag"),
+      notModified: false,
+    };
   }
 
   async listCommitsSince(
@@ -135,6 +158,7 @@ export class GithubClient {
     name: string,
     branch: string,
     since: Date,
+    etag?: string,
   ): Promise<CommitPage> {
     const params = new URLSearchParams({
       sha: branch,
@@ -145,9 +169,23 @@ export class GithubClient {
       `${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/commits?${params}`;
     const commits: IncomingCommit[] = [];
     let pages = 0;
+    let responseEtag: string | null = null;
 
     while (url && pages < MAX_COMMIT_PAGES) {
-      const response = await this.request(token, url);
+      const response = await this.request(token, url, {
+        headers: etag && pages === 0 ? { "If-None-Match": etag } : undefined,
+      });
+      if (response.status === 304) {
+        return {
+          commits: [],
+          complete: true,
+          etag: etag ?? null,
+          notModified: true,
+        };
+      }
+      if (pages === 0) {
+        responseEtag = response.headers.get("etag");
+      }
       const body: unknown = await response.json();
       if (Array.isArray(body)) {
         for (const item of body) {
@@ -161,7 +199,12 @@ export class GithubClient {
       url = nextLink(response.headers.get("link"));
     }
 
-    return { commits, complete: url === null };
+    return {
+      commits,
+      complete: url === null,
+      etag: responseEtag,
+      notModified: false,
+    };
   }
 
   private async requestJson(
@@ -196,7 +239,7 @@ export class GithubClient {
       throw new GithubRequestError(message, 0, null);
     }
 
-    if (response.ok) {
+    if (response.ok || response.status === 304) {
       return response;
     }
 

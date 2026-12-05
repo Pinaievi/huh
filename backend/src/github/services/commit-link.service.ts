@@ -61,6 +61,9 @@ export class CommitLinkService {
         committedAt: true,
         createdAt: true,
         updatedAt: true,
+        links: {
+          select: { taskId: true },
+        },
       },
       orderBy: { committedAt: "desc" },
       take: limit,

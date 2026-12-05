@@ -65,6 +65,17 @@ export class GithubWebhookService {
       throw new UnauthorizedException("Invalid webhook signature");
     }
 
+    await this.prisma.gitRepository.update({
+      where: { id: repository.id },
+      data: {
+        lastWebhookAt: new Date(),
+        syncIntervalMs: 60_000,
+        nextSyncAt: new Date(),
+        branchesEtag: null,
+        commitEtags: {},
+      },
+    });
+
     if (event !== "push") {
       return;
     }
@@ -87,7 +98,7 @@ export class GithubWebhookService {
         repositories.map((candidate) =>
           this.prisma.gitRepository.update({
             where: { id: candidate.id },
-            data: { nextSyncAt: new Date() },
+            data: { nextSyncAt: new Date(), syncIntervalMs: 60_000 },
           }),
         ),
       );
