@@ -2,7 +2,7 @@ import type { AppNotification } from "../api/notifications";
 import { formatWhen } from "./git";
 
 /** What a notification is about; the page picks an icon and tone from it. */
-export type NotificationKind = "assigned" | "task" | "deadline" | "overdue" | "sprint" | "other";
+export type NotificationKind = "assigned" | "task" | "comment" | "deadline" | "overdue" | "sprint" | "other";
 
 export interface NotificationText {
   title: string;
@@ -86,6 +86,12 @@ function describeTaskChange(payload: Record<string, unknown>, userId: number | n
   return { title: "A task was updated", text: `${task}${changed}${boardSuffix(payload)}`, kind: "task" };
 }
 
+function describeComment(payload: Record<string, unknown>): NotificationText {
+  const preview = typeof payload.comment_preview === "string" ? payload.comment_preview.replace(/\s+/g, " ").trim() : "";
+  const quote = preview ? ` · “${preview}”` : "";
+  return { title: "New comment", text: `${taskLabel(payload)}${quote}${boardSuffix(payload)}`, kind: "comment" };
+}
+
 function describeDeadline(payload: Record<string, unknown>, overdue: boolean): NotificationText {
   const task = taskLabel(payload);
   const deadline = typeof payload.deadline === "string" ? formatWhen(payload.deadline) : "";
@@ -130,6 +136,8 @@ export function describeNotification(notification: AppNotification, userId: numb
   switch (notification.type) {
     case "TASK_CHANGED":
       return describeTaskChange(payload, userId);
+    case "TASK_COMMENTED":
+      return describeComment(payload);
     case "TASK_DEADLINE_SOON":
       return describeDeadline(payload, false);
     case "TASK_OVERDUE":

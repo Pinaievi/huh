@@ -26,6 +26,26 @@ const make = (over: Partial<AppNotification>): AppNotification => ({
 });
 
 describe("describeNotification", () => {
+  it("quotes a new comment on one line", () => {
+    const n = make({
+      type: "TASK_COMMENTED",
+      payload: { task_id: 7, task_ref: "MAI-3", board_name: "Main", comment_preview: "Looks good,\n  ship it" },
+    });
+    expect(describeNotification(n, 2)).toEqual({
+      title: "New comment",
+      text: "MAI-3 · “Looks good, ship it” · Main",
+      kind: "comment",
+    });
+  });
+
+  it("opens the commented task", () => {
+    expect(notificationTarget(make({ type: "TASK_COMMENTED", payload: { task_id: 7 } }))).toEqual({
+      kind: "task",
+      taskId: 7,
+      boardId: null,
+    });
+  });
+
   it("says the user was assigned", () => {
     const n = make({ payload: { task_id: 7, task_title: "Fix login", changed_by: 1, changes: { userId: [null, 2] } } });
     expect(describeNotification(n, 2)).toEqual({ title: "You were assigned to a task", text: "Fix login", kind: "assigned" });

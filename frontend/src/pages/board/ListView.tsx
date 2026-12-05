@@ -143,6 +143,12 @@ export function ListView() {
                           <button className="row-title" type="button" onClick={() => openTask(task.id)}>
                             {title}
                           </button>
+                          {(task._count?.comments ?? 0) > 0 && (
+                            <span className="row-comments mono" title={`${task._count?.comments} comments`}>
+                              <Icon name="message" size={12} />
+                              {task._count?.comments}
+                            </span>
+                          )}
                         </td>
                         <td>
                           {sprintCell(sprint, title, task.sprintId, canManageTask(task), (id) => void assignSprint(task, id))}

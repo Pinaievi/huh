@@ -14,11 +14,8 @@ import { errorText } from "./useBoard";
 
 const PAGE_SIZE = 30;
 
-/**
- * A commit of the Git page; `linked` says it already belongs to a task. The server does not say which
- * task; `linkedTaskIds` keeps the ones linked from this page.
- */
-export type ListedCommit = Commit & { linked: boolean; linkedTaskIds?: number[] };
+/** A commit of the Git page; `linked` says it already belongs to a task, `links` to which ones. */
+export type ListedCommit = Commit & { linked: boolean };
 
 const gitError = (error: unknown, fallback: string): string =>
   error instanceof ApiError && error.status === 503
@@ -64,15 +61,20 @@ export function useGit(boardId: number) {
       setCommitsError(null);
       try {
         const loaded = await listCommits(boardId, repositoryId, { unlinked, limit: PAGE_SIZE, offset });
-        // With the filter on, every commit is unlinked. If this lookup fails, the commits are
-        // still shown, only without the mark.
-        const free = unlinked
-          ? null
+        // With the filter on, every commit is unlinked. A server that sends the links needs no lookup;
+        // an older one is asked which commits are unlinked. If that fails, the commits are still shown,
+        // only without the mark.
+        const free =
+          unlinked || loaded.every((commit) => commit.links)
+            ? null
           : await findUnlinked(loaded, (from, limit) =>
               listCommits(boardId, repositoryId, { unlinked: true, limit, offset: from }),
             ).catch(() => null);
         if (request !== latestRequest.current) return;
-        const page = loaded.map((commit) => ({ ...commit, linked: free !== null && !free.has(commit.id) }));
+        const page = loaded.map((commit) => ({
+          ...commit,
+          linked: commit.links ? commit.links.length > 0 : free !== null && !free.has(commit.id),
+        }));
         setCommits((current) => {
           if (offset === 0) return page;
           const known = new Set(current.map((commit) => commit.id));
@@ -163,7 +165,7 @@ export function useGit(boardId: number) {
             ? current.filter((item) => item.id !== commit.id)
             : current.map((item) =>
                 item.id === commit.id
-                  ? { ...item, linked: true, linkedTaskIds: [...(item.linkedTaskIds ?? []), taskId] }
+                  ? { ...item, linked: true, links: [...(item.links ?? []), { taskId }] }
                   : item,
               ),
         );

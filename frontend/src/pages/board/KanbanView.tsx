@@ -145,6 +145,7 @@ interface CardProps {
 function TaskCardBody({ task, boardCode, canDelete, onDelete }: Omit<CardProps, "canMove" | "onOpen">) {
   const assignee = assigneeOf(task);
   const state = deadlineState(task.deadline, task.completedAt);
+  const comments = task._count?.comments ?? 0;
 
   return (
     <>
@@ -154,6 +155,13 @@ function TaskCardBody({ task, boardCode, canDelete, onDelete }: Omit<CardProps, 
         </button>
         <span className="card-meta mono">
           <span className="card-ref">{taskRef(boardCode, task)}</span>
+          {comments > 0 && (
+            <span className="card-comments" title={`${comments} ${comments === 1 ? "comment" : "comments"}`}>
+              <Icon name="message" size={12} />
+              {comments}
+              <span className="visually-hidden"> {comments === 1 ? "comment" : "comments"}</span>
+            </span>
+          )}
           {state !== null && (
             <span className="deadline card-deadline" data-state={state}>
               <Icon name="clock" size={12} />

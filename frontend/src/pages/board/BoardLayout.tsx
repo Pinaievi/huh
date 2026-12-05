@@ -45,6 +45,7 @@ export function BoardLayout() {
     deleteSprint,
     columnRules,
     reloadColumnRules,
+    setCommentCount,
     currentUserId,
   } = useBoard(boardId);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -197,6 +198,7 @@ export function BoardLayout() {
           onClose={closeTask}
           onSave={saveTask}
           onMove={move}
+          onCommentCount={setCommentCount}
         />
       )}
     </div>

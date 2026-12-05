@@ -2,6 +2,7 @@ import { api } from "./client";
 
 export type NotificationType =
   | "TASK_CHANGED"
+  | "TASK_COMMENTED"
   | "SPRINT_FINISHED"
   | "TASK_DEADLINE_SOON"
   | "TASK_OVERDUE"

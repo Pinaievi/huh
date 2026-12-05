@@ -178,6 +178,15 @@ export function useBoard(boardId: number) {
     [boardId, tasks, reloadColumnRules],
   );
 
+  // Kept in step by the task window, so a card shows the right number without reading every task again.
+  const setCommentCount = useCallback((taskId: number, count: number) => {
+    setTasks((current) =>
+      current.some((task) => task.id === taskId && task._count?.comments !== count)
+        ? current.map((task) => (task.id === taskId ? { ...task, _count: { ...task._count, comments: count } } : task))
+        : current,
+    );
+  }, []);
+
   const saveTask = useCallback(
     async (task: Task, changes: TaskChanges, assigneeId: number | null | undefined) => {
       try {
@@ -469,6 +478,7 @@ export function useBoard(boardId: number) {
     deleteSprint,
     columnRules,
     reloadColumnRules,
+    setCommentCount,
     currentUserId: user?.id ?? null,
   };
 }

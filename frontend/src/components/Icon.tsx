@@ -11,7 +11,8 @@ export type IconName =
   | "clock"
   | "flag"
   | "user"
-  | "pencil";
+  | "pencil"
+  | "message";
 
 interface IconProps {
   name: IconName;
@@ -90,6 +91,8 @@ function Shapes({ name }: { name: IconName }) {
           <path d="M5 21v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1" />
         </>
       );
+    case "message":
+      return <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />;
     case "pencil":
       return (
         <>

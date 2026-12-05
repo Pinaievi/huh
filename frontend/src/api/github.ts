@@ -22,6 +22,8 @@ export interface Commit {
   authorName: string | null;
   authorUserId: number | null;
   committedAt: string | null;
+  /** The tasks the commit is linked to; only in the commit list of a repository. */
+  links?: { taskId: number }[];
 }
 
 export const listRepositories = (boardId: number) =>

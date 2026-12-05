@@ -7,6 +7,7 @@ import { errorText } from "../hooks/useBoard";
 import { columnTone, toneStyle, userTone } from "../lib/tone";
 import { pickerOrder, sprintOptionLabel } from "../lib/sprints";
 import { Icon } from "./Icon";
+import { TaskComments } from "./TaskComments";
 import { TaskCommits } from "./TaskCommits";
 import { taskRef } from "../lib/taskRef";
 import { moveAllowed } from "../lib/transitions";
@@ -30,6 +31,8 @@ interface TaskDialogProps {
   onClose(): void;
   onSave(task: Task, changes: TaskChanges, assigneeId: number | null | undefined): Promise<void>;
   onMove(taskId: number, columnId: number, position: number): Promise<void>;
+  /** The task's comments were counted again, so its card can show the number. */
+  onCommentCount?(taskId: number, count: number): void;
 }
 
 const nameOf = (user: { username: string | null; email: string }) => user.username ?? user.email;
@@ -49,6 +52,7 @@ export function TaskDialog({
   onClose,
   onSave,
   onMove,
+  onCommentCount,
 }: TaskDialogProps) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState("");
@@ -234,10 +238,12 @@ export function TaskDialog({
               </>
             )}
 
-            <section>
-              <div className="section-label">Comments</div>
-              <p className="muted small">Not available yet</p>
-            </section>
+            <TaskComments
+              boardId={boardId}
+              taskId={task.id}
+              isOwner={isOwner}
+              onCountChange={onCommentCount && ((count) => onCommentCount(task.id, count))}
+            />
 
             {error && (
               <p className="form-error" role="alert">

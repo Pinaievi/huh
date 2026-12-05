@@ -64,11 +64,14 @@ export function GitView() {
 
   const repositories = git.repositories ?? [];
 
-  // The tasks of a linked commit: those linked from this page, then those its message names.
+  // The tasks of a linked commit, as the server lists them. An older server does not, so then the task
+  // codes in the message stand in for them.
   const tasksOf = (commit: ListedCommit): Task[] => {
-    const picked = allTasks.filter((task) => commit.linkedTaskIds?.includes(task.id));
-    const named = referencedTasks(commit.message, board.code, allTasks).filter((task) => !picked.includes(task));
-    return [...picked, ...named];
+    if (!commit.links) return referencedTasks(commit.message, board.code, allTasks);
+    const ids = commit.links.map((link) => link.taskId);
+    return allTasks
+      .filter((task) => ids.includes(task.id))
+      .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
   };
 
   return (

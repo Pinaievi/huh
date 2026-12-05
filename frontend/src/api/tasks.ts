@@ -32,6 +32,8 @@ export interface Task {
   completedAt: string | null;
   position: number;
   assignees: Assignee[];
+  /** How many comments the task has; missing from servers without comments. */
+  _count?: { comments: number };
 }
 
 export type TaskChanges = {

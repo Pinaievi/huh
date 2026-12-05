@@ -14,6 +14,7 @@ import { useNotifications } from "../notifications/NotificationsContext";
 const ICONS: Record<NotificationKind, IconName> = {
   assigned: "user",
   task: "pencil",
+  comment: "message",
   deadline: "clock",
   overdue: "clock",
   sprint: "flag",
