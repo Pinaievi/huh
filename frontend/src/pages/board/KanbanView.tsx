@@ -15,6 +15,7 @@ import {
 import type {
   CollisionDetection,
   DragEndEvent,
+  DragOverEvent,
   DragStartEvent,
   KeyboardCoordinateGetter,
 } from "@dnd-kit/core";
@@ -29,6 +30,7 @@ import { taskRef } from "../../lib/taskRef";
 import { sortedByPosition } from "../../lib/moveTask";
 import { formatDateRange, localToday, sprintEndNotice, sprintName, tasksWithoutSprint, timeLeftLabel } from "../../lib/sprints";
 import { columnTone, toneStyle, userTone } from "../../lib/tone";
+import { moveAllowed } from "../../lib/transitions";
 
 const MAX_SEGMENTS = 12;
 
@@ -37,6 +39,18 @@ const taskDropId = (task: Task) => `over-task-${task.id}`;
 const columnDropId = (column: Column) => `column-${column.id}`;
 
 const isColumnDrag = (data: unknown) => (data as { type?: string } | undefined)?.type === "column";
+
+type DropData = { type: "task"; task: Task } | { type: "column"; column: Column } | undefined;
+
+/** The column a task would land in: the one under the pointer, or the one of the card under it. */
+const dropColumnId = (data: unknown): number | null => {
+  const over = data as DropData;
+  if (over?.type === "task") return over.task.columnId;
+  if (over?.type === "column") return over.column.id;
+  return null;
+};
+
+const columnLabel = (column: Column | undefined) => column?.name ?? (column ? `Column ${column.id}` : "this column");
 
 const collide: CollisionDetection = (args) => {
   if (isColumnDrag(args.active.data.current)) {
@@ -121,6 +135,8 @@ interface CardProps {
   task: Task;
   boardCode: string;
   canMove: boolean;
+  /** The dragged task may not come into this card's column, so the card is no drop target. */
+  dropBlocked?: boolean;
   canDelete: boolean;
   onDelete(task: Task): void;
   onOpen(taskId: number): void;
@@ -171,7 +187,7 @@ function TaskCardBody({ task, boardCode, canDelete, onDelete }: Omit<CardProps, 
   );
 }
 
-function TaskCard({ task, boardCode, canMove, canDelete, onDelete, onOpen }: CardProps) {
+function TaskCard({ task, boardCode, canMove, dropBlocked = false, canDelete, onDelete, onOpen }: CardProps) {
   const drag = useDraggable({
     id: taskDragId(task),
     data: { type: "task", task },
@@ -187,7 +203,7 @@ function TaskCard({ task, boardCode, canMove, canDelete, onDelete, onOpen }: Car
   const classes = ["card-task"];
   if (canMove) classes.push("draggable");
   if (drag.isDragging) classes.push("dragging");
-  if (drop.isOver && !drag.isDragging) classes.push("drop-target");
+  if (drop.isOver && !drag.isDragging && !dropBlocked) classes.push("drop-target");
 
   return (
     <article
@@ -217,6 +233,15 @@ interface ColumnProps {
   onRename(name: string): Promise<boolean>;
   onDeleteColumn(): void;
   onMoveColumn(delta: -1 | 1): void;
+  /**
+   * While a task is dragged: whether it may come into this column under the column rules. Null when
+   * nothing is dragged, for the task's own column, and on boards without rules.
+   */
+  drop: "allowed" | "blocked" | null;
+  /** The dragged task is over this column. */
+  dragOver: boolean;
+  /** Name of the column the dragged task comes from. */
+  dragFrom: string;
 }
 
 function KanbanColumn({
@@ -233,6 +258,9 @@ function KanbanColumn({
   onRename,
   onDeleteColumn,
   onMoveColumn,
+  drop,
+  dragOver,
+  dragFrom,
 }: ColumnProps) {
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: columnDropId(column),
@@ -249,9 +277,13 @@ function KanbanColumn({
     drag.setNodeRef(node);
   };
 
+  const blocked = drop === "blocked";
   const classes = ["column"];
-  if (isOver && !drag.isDragging) classes.push("drop-target");
+  if ((isOver || dragOver) && !drag.isDragging && !blocked) classes.push("drop-target");
   if (drag.isDragging) classes.push("dragging");
+  if (drop === "allowed") classes.push("drop-allowed");
+  if (blocked) classes.push("drop-blocked");
+  if (blocked && dragOver) classes.push("drop-refused");
 
   return (
     <section
@@ -282,12 +314,21 @@ function KanbanColumn({
           task={task}
           boardCode={boardCode}
           canMove={canMoveTask(task)}
+          dropBlocked={blocked}
           canDelete={canDelete}
           onDelete={onDelete}
           onOpen={onOpen}
         />
       ))}
       {cards.length === 0 && <p className="muted small">Nothing here yet</p>}
+      {blocked && (
+        <div className="column-blocked" aria-hidden="true">
+          <span>
+            <Icon name="x" size={14} />
+            Not allowed from {dragFrom}
+          </span>
+        </div>
+      )}
     </section>
   );
 }
@@ -311,10 +352,14 @@ export function KanbanView() {
     deleteColumn,
     moveColumn,
     moveColumnToIndex,
+    columnRules: rules,
+    reloadColumnRules,
   } = useBoardContext();
   const [rulesOpen, setRulesOpen] = useState(false);
   const [active, setActive] = useState<Task | null>(null);
   const [activeColumn, setActiveColumn] = useState<Column | null>(null);
+  const [overColumnId, setOverColumnId] = useState<number | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
   const justDragged = useRef(false);
 
   const sensors = useSensors(
@@ -333,7 +378,26 @@ export function KanbanView() {
   const left = activeSprint ? timeLeftLabel(activeSprint.endDate, today) : null;
   const endNotice = activeSprint ? sprintEndNotice(activeSprint, today, sprintAll.length - done) : null;
 
+  const columnName = (id: number) => columnLabel(columns.find((c) => c.id === id));
+  const dropState = (column: Column): "allowed" | "blocked" | null => {
+    if (!active || rules.length === 0 || column.id === active.columnId) return null;
+    return moveAllowed(rules, active.columnId, column.id) ? "allowed" : "blocked";
+  };
+  const overBlocked =
+    active !== null && overColumnId !== null && !moveAllowed(rules, active.columnId, overColumnId);
+
+  const endDrag = () => {
+    setActive(null);
+    setActiveColumn(null);
+    setOverColumnId(null);
+  };
+
+  const onDragOver = (event: DragOverEvent) => {
+    setOverColumnId(isColumnDrag(event.active.data.current) ? null : dropColumnId(event.over?.data.current));
+  };
+
   const onDragStart = (event: DragStartEvent) => {
+    setRefused(null);
     const data = event.active.data.current;
     if (isColumnDrag(data)) {
       setActiveColumn((data as { column: Column }).column);
@@ -343,8 +407,7 @@ export function KanbanView() {
   };
 
   const onDragEnd = (event: DragEndEvent) => {
-    setActive(null);
-    setActiveColumn(null);
+    endDrag();
     justDragged.current = true;
     setTimeout(() => {
       justDragged.current = false;
@@ -359,11 +422,18 @@ export function KanbanView() {
       return;
     }
     const dragged = event.active.data.current?.task as Task | undefined;
-    const over = event.over?.data.current as
-      | { type: "task"; task: Task }
-      | { type: "column"; column: Column }
-      | undefined;
+    const over = event.over?.data.current as DropData;
     if (!dragged || !over) return;
+
+    // A move the column rules forbid is not sent: the server would only refuse it.
+    const target = dropColumnId(over);
+    if (target !== null && !moveAllowed(rules, dragged.columnId, target)) {
+      setRefused(
+        `Tasks cannot be moved from ${columnName(dragged.columnId)} to ${columnName(target)} on this board.` +
+          (canManageColumns ? " You can change this in Column rules." : " The board owner sets which moves are allowed."),
+      );
+      return;
+    }
 
     if (over.type === "task") {
       if (over.task.id === dragged.id) return;
@@ -434,15 +504,28 @@ export function KanbanView() {
         </section>
       )}
 
+      {refused && (
+        <div className="sprint-notice drag-refused" role="status" data-tone="overdue">
+          <Icon name="x" size={16} />
+          <span>{refused}</span>
+          {canManageColumns && (
+            <button className="link-button" type="button" onClick={() => setRulesOpen(true)}>
+              Column rules
+            </button>
+          )}
+          <button className="icon-button" type="button" aria-label="Dismiss" onClick={() => setRefused(null)}>
+            <Icon name="x" />
+          </button>
+        </div>
+      )}
+
       <DndContext
         sensors={sensors}
         collisionDetection={collide}
         onDragStart={onDragStart}
+        onDragOver={onDragOver}
         onDragEnd={onDragEnd}
-        onDragCancel={() => {
-          setActive(null);
-          setActiveColumn(null);
-        }}
+        onDragCancel={endDrag}
       >
         <div className="columns">
           {columns.map((column, index) => (
@@ -456,6 +539,9 @@ export function KanbanView() {
               onRename={(name) => renameColumn(column, name)}
               onDeleteColumn={() => void deleteColumn(column)}
               onMoveColumn={(delta) => void moveColumn(column, delta)}
+              drop={dropState(column)}
+              dragOver={active !== null && overColumnId === column.id}
+              dragFrom={active ? columnName(active.columnId) : ""}
               cards={sortedByPosition(sprintTasks, column.id)}
               canMoveTask={canManageTask}
               canDelete={isOwner}
@@ -475,14 +561,23 @@ export function KanbanView() {
               </div>
             </div>
           ) : active ? (
-            <article className="card-task overlay-card">
+            <article className={overBlocked ? "card-task overlay-card refused" : "card-task overlay-card"}>
               <TaskCardBody task={active} boardCode={board.code} canDelete={false} onDelete={() => {}} />
             </article>
           ) : null}
         </DragOverlay>
       </DndContext>
 
-      {rulesOpen && <ColumnRulesDialog boardId={board.id} columns={columns} onClose={() => setRulesOpen(false)} />}
+      {rulesOpen && (
+        <ColumnRulesDialog
+          boardId={board.id}
+          columns={columns}
+          onClose={() => {
+            setRulesOpen(false);
+            void reloadColumnRules();
+          }}
+        />
+      )}
 
       {activeSprint && loose > 0 && (
         <p className="muted small">

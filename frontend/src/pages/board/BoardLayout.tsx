@@ -43,6 +43,8 @@ export function BoardLayout() {
     saveSprint,
     setSprintStatus,
     deleteSprint,
+    columnRules,
+    reloadColumnRules,
     currentUserId,
   } = useBoard(boardId);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -101,6 +103,8 @@ export function BoardLayout() {
         saveSprint,
         setSprintStatus,
         deleteSprint,
+        columnRules,
+        reloadColumnRules,
       }
     : null;
 
@@ -189,6 +193,7 @@ export function BoardLayout() {
           isOwner={isOwner}
           canEdit={canManageTask(openTaskData)}
           canMove={canManageTask(openTaskData)}
+          columnRules={columnRules}
           onClose={closeTask}
           onSave={saveTask}
           onMove={move}

@@ -16,3 +16,18 @@ export function matchesTask(
   if (!text) return true;
   return (task.title ?? "").toLowerCase().includes(text) || taskRef(boardCode, task).toLowerCase() === text;
 }
+
+/**
+ * The board's tasks a commit message names, such as "MAI-12" in "fix login MAI-12", in the order they
+ * appear. The same rule the server links commits by: the board code, a dash and the task number.
+ */
+export function referencedTasks<T extends { issueNumber?: number | null }>(
+  message: string | null | undefined,
+  boardCode: string | null | undefined,
+  tasks: T[],
+): T[] {
+  if (!message || !boardCode) return [];
+  const code = boardCode.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const numbers = new Set([...message.matchAll(new RegExp(`\\b${code}-(\\d+)\\b`, "gi"))].map((m) => Number(m[1])));
+  return [...numbers].flatMap((n) => tasks.filter((task) => task.issueNumber === n));
+}

@@ -19,6 +19,7 @@ import {
   deleteTask,
   listColumns,
   listTasks,
+  listTransitions,
   moveTaskTo,
   unassignTask,
   updateTask,
@@ -27,6 +28,7 @@ import type { Column, Task, TaskChanges } from "../api/tasks";
 import { useAuth } from "../auth/AuthContext";
 import { moveTask } from "../lib/moveTask";
 import { activeSprint } from "../lib/sprints";
+import type { ColumnTransition } from "../lib/transitions";
 
 export interface BoardContext {
   board: Board;
@@ -45,6 +47,9 @@ export interface BoardContext {
   deleteColumn(column: Column): Promise<void>;
   moveColumn(column: Column, delta: -1 | 1): Promise<void>;
   moveColumnToIndex(column: Column, index: number): Promise<void>;
+  /** Which moves between columns the owner allows; empty when every move is free. */
+  columnRules: ColumnTransition[];
+  reloadColumnRules(): Promise<void>;
   members: Member[];
   currentUserId: number | null;
   addMember(email: string): Promise<string | null>;
@@ -71,6 +76,7 @@ export function useBoard(boardId: number) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [sprints, setSprints] = useState<Sprint[]>([]);
+  const [columnRules, setColumnRules] = useState<ColumnTransition[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -109,6 +115,22 @@ export function useBoard(boardId: number) {
     void load();
   }, [load]);
 
+  // The column rules only drive hints; if they cannot be read the board shows none, and the server
+  // still checks every move.
+  const reloadColumnRules = useCallback(async () => {
+    try {
+      setColumnRules(await listTransitions(boardId));
+    } catch {
+      setColumnRules([]);
+    }
+  }, [boardId]);
+
+  // Read again whenever columns come or go: deleting a column deletes its rules on the server.
+  const columnKey = columns.map((column) => column.id).join(",");
+  useEffect(() => {
+    if (Number.isInteger(boardId)) void reloadColumnRules();
+  }, [boardId, columnKey, reloadColumnRules]);
+
   const running = activeSprint(sprints);
 
   // New tasks join the running sprint, which is the only one the board shows.
@@ -144,6 +166,8 @@ export function useBoard(boardId: number) {
         setTasks(await listTasks(boardId));
       } catch (e) {
         setActionError(errorText(e, "Could not move the task."));
+        // Refused by a column rule this page did not know about: the owner changed them meanwhile.
+        if (e instanceof ApiError && e.status === 409) void reloadColumnRules();
         try {
           setTasks(await listTasks(boardId));
         } catch {
@@ -151,7 +175,7 @@ export function useBoard(boardId: number) {
         }
       }
     },
-    [boardId, tasks],
+    [boardId, tasks, reloadColumnRules],
   );
 
   const saveTask = useCallback(
@@ -443,6 +467,8 @@ export function useBoard(boardId: number) {
     saveSprint,
     setSprintStatus,
     deleteSprint,
+    columnRules,
+    reloadColumnRules,
     currentUserId: user?.id ?? null,
   };
 }

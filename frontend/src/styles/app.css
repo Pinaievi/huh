@@ -3036,3 +3036,110 @@
   margin-right: auto;
   align-self: center;
 }
+
+/* Column rules while dragging a task: where it may not go */
+
+.column {
+  position: relative;
+}
+
+.column.drop-allowed {
+  border-style: dashed;
+  border-color: rgba(8, 240, 255, 0.28);
+}
+
+.column.drop-blocked {
+  border-style: dashed;
+  border-color: rgba(229, 72, 77, 0.35);
+}
+
+.column.drop-blocked > :not(.column-blocked) {
+  opacity: 0.35;
+}
+
+.column.drop-refused {
+  background: rgba(229, 72, 77, 0.06);
+  border-color: rgba(229, 72, 77, 0.7);
+}
+
+.column-blocked {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 56px;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.column-blocked span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid rgba(229, 72, 77, 0.45);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.column-blocked .icon {
+  color: var(--negative);
+}
+
+.column.drop-refused .column-blocked span {
+  color: var(--text);
+  border-color: rgba(229, 72, 77, 0.8);
+}
+
+.overlay-card.refused {
+  cursor: not-allowed;
+  border-color: rgba(229, 72, 77, 0.8);
+}
+
+.drag-refused > span {
+  flex: 1;
+}
+
+.drag-refused .icon-button {
+  width: 28px;
+  height: 28px;
+  border: 0;
+}
+
+/* Task dialog: a move the column rules forbid */
+
+.task-dialog-actions .move-blocked {
+  margin: 0;
+}
+
+/* Git page: which task a linked commit belongs to */
+
+.commit-linked {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.commit-task {
+  padding: 2px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.commit-task:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.commit-task-more {
+  font-size: 12px;
+  color: var(--text-3);
+}

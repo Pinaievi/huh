@@ -1,14 +1,16 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import type { Commit, Repository } from "../../api/github";
+import type { Task } from "../../api/tasks";
 import { CommitSha } from "../../components/CommitSha";
 import { Icon } from "../../components/Icon";
 import { LinkCommitDialog } from "../../components/LinkCommitDialog";
 import { TokenDialog } from "../../components/TokenDialog";
 import { useBoardContext } from "../../hooks/useBoard";
 import { useGit } from "../../hooks/useGit";
+import type { ListedCommit } from "../../hooks/useGit";
 import { firstLine, formatWhen, isGithubUrl, repoName, shortSha, timeAgo } from "../../lib/git";
-import { taskRef } from "../../lib/taskRef";
+import { referencedTasks, taskRef } from "../../lib/taskRef";
 import { toneStyle, userTone } from "../../lib/tone";
 
 const STATUS_TONE: Record<Repository["status"], string> = {
@@ -16,13 +18,16 @@ const STATUS_TONE: Record<Repository["status"], string> = {
   ERROR: "#e5484d",
 };
 
+/** How many task codes a linked commit shows before "+2". */
+const SHOWN_TASKS = 2;
+
 const STATUS_LABEL: Record<Repository["status"], string> = {
   ACTIVE: "Syncing",
   ERROR: "Needs attention",
 };
 
 export function GitView() {
-  const { board, isOwner, allTasks } = useBoardContext();
+  const { board, isOwner, allTasks, openTask } = useBoardContext();
   const git = useGit(board.id);
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
@@ -58,6 +63,13 @@ export function GitView() {
   };
 
   const repositories = git.repositories ?? [];
+
+  // The tasks of a linked commit: those linked from this page, then those its message names.
+  const tasksOf = (commit: ListedCommit): Task[] => {
+    const picked = allTasks.filter((task) => commit.linkedTaskIds?.includes(task.id));
+    const named = referencedTasks(commit.message, board.code, allTasks).filter((task) => !picked.includes(task));
+    return [...picked, ...named];
+  };
 
   return (
     <div className="members-layout">
@@ -260,8 +272,34 @@ export function GitView() {
                     </div>
                   </div>
                   {commit.linked ? (
-                    <span className="status-badge" style={toneStyle(STATUS_TONE.ACTIVE)}>
-                      Linked
+                    <span className="commit-linked">
+                      <span className="status-badge" style={toneStyle(STATUS_TONE.ACTIVE)}>
+                        Linked
+                      </span>
+                      {tasksOf(commit)
+                        .slice(0, SHOWN_TASKS)
+                        .map((task) => (
+                          <button
+                            key={task.id}
+                            className="commit-task mono"
+                            type="button"
+                            title={`Open ${task.title ?? taskRef(board.code, task)}`}
+                            onClick={() => openTask(task.id)}
+                          >
+                            {taskRef(board.code, task)}
+                          </button>
+                        ))}
+                      {tasksOf(commit).length > SHOWN_TASKS && (
+                        <span
+                          className="commit-task-more mono"
+                          title={tasksOf(commit)
+                            .slice(SHOWN_TASKS)
+                            .map((task) => taskRef(board.code, task))
+                            .join(", ")}
+                        >
+                          +{tasksOf(commit).length - SHOWN_TASKS}
+                        </span>
+                      )}
                     </span>
                   ) : (
                     <button
@@ -312,7 +350,7 @@ export function GitView() {
           <div className="role-item">
             <div className="role-name">Staying in sync</div>
             <div className="role-text">
-              Pushes arrive through a webhook, and every repository is also checked about every 5 minutes. If the token
+              Pushes arrive through a webhook, and every repository is also checked regularly in case one is missed. If the token
               stops working, the repository is marked and you can update the token here.
             </div>
           </div>

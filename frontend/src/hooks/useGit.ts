@@ -14,8 +14,11 @@ import { errorText } from "./useBoard";
 
 const PAGE_SIZE = 30;
 
-/** A commit of the Git page; `linked` says it already belongs to a task. */
-export type ListedCommit = Commit & { linked: boolean };
+/**
+ * A commit of the Git page; `linked` says it already belongs to a task. The server does not say which
+ * task; `linkedTaskIds` keeps the ones linked from this page.
+ */
+export type ListedCommit = Commit & { linked: boolean; linkedTaskIds?: number[] };
 
 const gitError = (error: unknown, fallback: string): string =>
   error instanceof ApiError && error.status === 503
@@ -158,7 +161,11 @@ export function useGit(boardId: number) {
         setCommits((current) =>
           unlinkedOnly
             ? current.filter((item) => item.id !== commit.id)
-            : current.map((item) => (item.id === commit.id ? { ...item, linked: true } : item)),
+            : current.map((item) =>
+                item.id === commit.id
+                  ? { ...item, linked: true, linkedTaskIds: [...(item.linkedTaskIds ?? []), taskId] }
+                  : item,
+              ),
         );
         return null;
       } catch (e) {

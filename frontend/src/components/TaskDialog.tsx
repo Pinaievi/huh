@@ -9,6 +9,8 @@ import { pickerOrder, sprintOptionLabel } from "../lib/sprints";
 import { Icon } from "./Icon";
 import { TaskCommits } from "./TaskCommits";
 import { taskRef } from "../lib/taskRef";
+import { moveAllowed } from "../lib/transitions";
+import type { ColumnTransition } from "../lib/transitions";
 import { formatEstimate, hoursInputToMinutes, minutesToHoursInput } from "../lib/estimate";
 import { deadlineState, formatDeadline, fromDeadlineInputs, toDeadlineInputs } from "../lib/deadline";
 
@@ -23,6 +25,8 @@ interface TaskDialogProps {
   isOwner: boolean;
   canEdit: boolean;
   canMove: boolean;
+  /** The owner's column rules; empty when every move is allowed. */
+  columnRules?: ColumnTransition[];
   onClose(): void;
   onSave(task: Task, changes: TaskChanges, assigneeId: number | null | undefined): Promise<void>;
   onMove(taskId: number, columnId: number, position: number): Promise<void>;
@@ -41,6 +45,7 @@ export function TaskDialog({
   isOwner,
   canEdit,
   canMove,
+  columnRules = [],
   onClose,
   onSave,
   onMove,
@@ -61,6 +66,14 @@ export function TaskDialog({
   const columnIndex = columns.findIndex((c) => c.id === task.columnId);
   const column = columns[columnIndex];
   const nextColumn = columns[columnIndex + 1];
+  const columnName = (c: Column) => c.name ?? `Column ${c.id}`;
+  const nextAllowed = nextColumn !== undefined && moveAllowed(columnRules, task.columnId, nextColumn.id);
+  // When the rules close the way to the next column, the moves they do allow from here.
+  const otherMoves = nextAllowed
+    ? []
+    : columns.filter(
+        (c) => c.id !== task.columnId && c.id !== nextColumn?.id && moveAllowed(columnRules, task.columnId, c.id),
+      );
   const sprint = sprints.find((s) => s.id === task.sprintId);
 
   useEffect(() => {
@@ -158,10 +171,9 @@ export function TaskDialog({
     }
   };
 
-  const moveNext = async () => {
-    if (!nextColumn) return;
-    const count = allTasks.filter((t) => t.columnId === nextColumn.id).length;
-    await onMove(task.id, nextColumn.id, count);
+  const moveTo = async (target: Column) => {
+    const count = allTasks.filter((t) => t.columnId === target.id).length;
+    await onMove(task.id, target.id, count);
   };
 
   return (
@@ -384,10 +396,33 @@ export function TaskDialog({
               ) : (
                 <>
                   {nextColumn && canMove && (
-                    <button className="button" type="button" onClick={() => void moveNext()}>
-                      Move to {nextColumn.name ?? `column ${nextColumn.id}`}
+                    <button
+                      className="button"
+                      type="button"
+                      disabled={!nextAllowed}
+                      aria-describedby={nextAllowed ? undefined : "move-blocked"}
+                      onClick={() => void moveTo(nextColumn)}
+                    >
+                      Move to {columnName(nextColumn)}
                     </button>
                   )}
+                  {nextColumn && canMove && !nextAllowed && column && (
+                    <p id="move-blocked" className="muted small move-blocked">
+                      Column rules do not allow moving from {columnName(column)} to {columnName(nextColumn)}.
+                      {otherMoves.length === 0 && " There is no allowed move from this column."}
+                    </p>
+                  )}
+                  {canMove &&
+                    otherMoves.map((target) => (
+                      <button
+                        key={target.id}
+                        className="button button-secondary"
+                        type="button"
+                        onClick={() => void moveTo(target)}
+                      >
+                        Move to {columnName(target)}
+                      </button>
+                    ))}
                   {canEdit ? (
                     <button className="button button-secondary" type="button" onClick={startEditing}>
                       Edit
