@@ -22,6 +22,8 @@ export class TelegramMessageMapper {
     switch (type) {
       case NotificationType.TASK_CHANGED:
         return this.taskChanged(record);
+      case NotificationType.TASK_COMMENTED:
+        return this.taskCommented(record);
       case NotificationType.TASK_DEADLINE_SOON:
         return this.taskDeadline(record, "Скоро дедлайн");
       case NotificationType.TASK_OVERDUE:
@@ -106,6 +108,26 @@ export class TelegramMessageMapper {
       lines.push(`Дедлайн: ${formatWhen(deadline)}`);
     }
 
+    return lines.join("\n");
+  }
+
+  private taskCommented(payload: Record<string, unknown> | null): string {
+    const lines = ["<b>Новий коментар</b>"];
+    if (!payload) {
+      return lines.join("\n");
+    }
+    const reference = readString(payload, "task_ref");
+    if (reference) {
+      lines.push(`[${escapeHtml(reference)}]`);
+    }
+    const preview = readString(payload, "comment_preview");
+    if (preview) {
+      lines.push(`«${escapeHtml(preview)}»`);
+    }
+    const board = readString(payload, "board_name");
+    if (board) {
+      lines.push(`Дошка: ${escapeHtml(board)}`);
+    }
     return lines.join("\n");
   }
 

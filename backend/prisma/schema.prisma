@@ -44,6 +44,7 @@ enum SprintStatus {
 
 enum NotificationType {
   TASK_CHANGED
+  TASK_COMMENTED
   SPRINT_FINISHED
   TASK_DEADLINE_SOON
   TASK_OVERDUE
@@ -86,6 +87,7 @@ model User {
   boardMembers   BoardMember[]
   createdTasks   Task[]         @relation("TaskCreator")
   taskAssignees  TaskAssignee[]
+  authoredComments TaskComment[] @relation("CommentAuthor")
   notifications  Notification[]
   telegramLinkTokens TelegramLinkToken[]
   authoredCommits GitCommit[]
@@ -265,6 +267,7 @@ model Task {
 
   assignees TaskAssignee[]
   commits   TaskCommit[]
+  comments  TaskComment[]
 
   @@index([boardId])
   @@index([columnId])
@@ -275,6 +278,22 @@ model Task {
   @@unique([columnId, position])
   @@unique([boardId, issueNumber])
   @@map("tasks")
+}
+
+model TaskComment {
+  id        Int      @id @default(autoincrement())
+  taskId    Int      @map("task_id")
+  authorId  Int?     @map("author_id")
+  body      String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author User? @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([taskId, createdAt])
+  @@index([authorId])
+  @@map("task_comments")
 }
 
 model TaskAssignee {
@@ -332,6 +351,11 @@ model GitRepository {
   /// коміти старіші за цей час не дочитуємо
   syncedUntil    DateTime            @map("synced_until")
   nextSyncAt     DateTime            @default(now()) @map("next_sync_at")
+  syncIntervalMs Int                 @default(60000) @map("sync_interval_ms")
+  lastWebhookAt  DateTime?           @map("last_webhook_at")
+  branchHeads    Json                @default("{}") @map("branch_heads") @db.JsonB
+  branchesEtag   String?             @map("branches_etag")
+  commitEtags    Json                @default("{}") @map("commit_etags") @db.JsonB
   syncAttempt    Int                 @default(0) @map("sync_attempt")
   lastSyncError  String?             @map("last_sync_error") @db.Text
   lastSyncedAt   DateTime?           @map("last_synced_at")
