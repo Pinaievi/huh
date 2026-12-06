@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:no-bot": "node scripts/dev.mjs --no-bot",
+    "dev:tunnel": "node scripts/dev.mjs --tunnel",
     "stop": "node scripts/dev.mjs --stop"
   },
   "devDependencies": {

@@ -11,6 +11,7 @@ const notifierDir = join(root, "notifier");
 const pgDir = process.env.DEV_DATA_DIR ? resolve(process.env.DEV_DATA_DIR) : join(root, ".dev", "postgres");
 
 const withBot = !process.argv.includes("--no-bot");
+const withTunnel = process.argv.includes("--tunnel");
 const PG_PORT = 54329;
 const BACKEND_PORT = 3000;
 const databaseUrl = `postgresql://postgres:postgres@localhost:${PG_PORT}/app_db`;
@@ -40,7 +41,7 @@ const backendEnv = {
   NODE_ENV: "development",
   PORT: String(BACKEND_PORT),
   // GitHub integration. Dev-only key (32 zero-ish bytes, base64); GitHub cannot reach localhost,
-  // so set APP_PUBLIC_URL to a tunnel URL if you want to receive real webhooks.
+  // so run with --tunnel (or set APP_PUBLIC_URL to a public URL) to receive real webhooks.
   TOKEN_ENCRYPTION_KEY: process.env.TOKEN_ENCRYPTION_KEY || Buffer.alloc(32, "synchro-dev").toString("base64"),
   APP_PUBLIC_URL: process.env.APP_PUBLIC_URL || `http://localhost:${BACKEND_PORT}`,
 };
@@ -157,27 +158,122 @@ function isPortBusy(port) {
 async function ensureRedis() {
   if (await isPortBusy(REDIS_PORT)) {
     log("dev", `redis is already running on port ${REDIS_PORT}`);
-    return;
+    return true;
   }
   const docker = spawnSync("docker info", { shell: true, stdio: "ignore", timeout: 20_000 });
   if (docker.status !== 0) {
     log("dev", "redis is not running and Docker is not available, so Telegram delivery is off (start Docker Desktop to enable it)");
-    return;
+    return false;
   }
   log("dev", "starting redis in Docker...");
   const up = spawnSync("docker compose -f backend/docker-compose.yaml up -d redis", { cwd: root, shell: true, stdio: "ignore" });
   if (up.status !== 0) {
     log("dev", "could not start redis with docker compose, Telegram delivery is off");
-    return;
+    return false;
   }
   for (let attempt = 0; attempt < 20; attempt++) {
     if (await isPortBusy(REDIS_PORT)) {
       log("dev", `redis is up on port ${REDIS_PORT}`);
-      return;
+      return true;
     }
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
   log("dev", "redis container started but port 6379 is not answering yet");
+  return false;
+}
+
+/**
+ * GitHub sends pushes to a public address, which localhost is not. With --tunnel, a free Cloudflare
+ * quick tunnel (no account needed) gives the backend one for the length of the run, and repositories
+ * connected meanwhile get their webhook there. The address is new on every start.
+ * Resolves to the public address, or null when there is none.
+ */
+async function startTunnel() {
+  if (process.env.APP_PUBLIC_URL) {
+    log("dev", `tunnel skipped: APP_PUBLIC_URL is already set to ${process.env.APP_PUBLIC_URL}`);
+    return process.env.APP_PUBLIC_URL;
+  }
+  if (spawnSync("cloudflared --version", { shell: true, stdio: "ignore" }).status !== 0) {
+    log("dev", "tunnel skipped: cloudflared is not installed. Install it, open a new terminal and run again:");
+    log("dev", "  winget install --id Cloudflare.cloudflared");
+    return null;
+  }
+  log("dev", "opening a tunnel for GitHub webhooks (up to a minute)...");
+  const child = spawn(`cloudflared tunnel --no-autoupdate --url http://localhost:${BACKEND_PORT}`, { shell: true });
+  children.push(child);
+  const url = await new Promise((done) => {
+    let output = "";
+    const timer = setTimeout(() => finish(null), 60_000);
+    function finish(value) {
+      clearTimeout(timer);
+      child.stdout.off("data", read);
+      child.stderr.off("data", read);
+      done(value);
+    }
+    function read(data) {
+      output += String(data);
+      const match = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(output);
+      if (match) finish(match[0]);
+    }
+    child.stdout.on("data", read);
+    child.stderr.on("data", read);
+    child.once("exit", () => finish(null));
+  });
+  if (!url) {
+    log("dev", "the tunnel did not open; GitHub commits will arrive through the scheduled check only");
+    killTree(child);
+    return null;
+  }
+  // cloudflared is chatty; only its errors are worth showing, and only the first few.
+  let shown = 0;
+  child.stderr.on("data", (data) => {
+    for (const line of String(data).split(/\r?\n/)) {
+      if (!/\bERR\b/.test(line) || shown >= 5) continue;
+      shown += 1;
+      log("tunnel", shown === 5 ? `${line}  (further tunnel errors hidden)` : line);
+    }
+  });
+  child.on("exit", () => {
+    if (!stopping) log("dev", "the tunnel closed; GitHub webhooks no longer arrive until the next start");
+  });
+  return url;
+}
+
+/**
+ * The bot's @name, asked from Telegram with its token, so the site can open the bot with one click.
+ * The token goes only to Telegram and is never printed.
+ */
+async function telegramBotName(token) {
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${token}/getMe`, { signal: AbortSignal.timeout(10_000) });
+    const body = await response.json().catch(() => null);
+    if (body?.ok && body.result?.username) return { name: body.result.username };
+    return {
+      error:
+        response.status === 401 || response.status === 404
+          ? "Telegram does not accept the bot token in notifier/config/.env (API_KEY); copy it again from @BotFather"
+          : `Telegram answered ${response.status} when asked about the bot`,
+    };
+  } catch {
+    return { error: "could not reach Telegram to check the bot token" };
+  }
+}
+
+/** The bot's Python packages, installed on the first run. False when the bot cannot start. */
+function ensureBotPackages() {
+  if (spawnSync("python --version", { shell: true, stdio: "ignore" }).status !== 0) {
+    log("dev", "bot skipped: Python is not installed or not on PATH (https://www.python.org, tick \"Add to PATH\")");
+    return false;
+  }
+  const probe = spawnSync('python -c "import aiogram, aiohttp, dotenv"', { cwd: notifierDir, shell: true, stdio: "ignore" });
+  if (probe.status === 0) return true;
+  log("dev", "installing the bot's Python packages (first run only)...");
+  const install = spawnSync("python -m pip install -r requirements.txt", { cwd: notifierDir, shell: true, stdio: "inherit" });
+  if (install.status !== 0) {
+    log("dev", "bot skipped: could not install its packages (see the lines above)");
+    return false;
+  }
+  return true;
 }
 
 function stopLeftovers() {
@@ -241,7 +337,17 @@ async function main() {
 
   run("migrate", "npx prisma migrate deploy", backendDir, backendEnv);
 
-  await ensureRedis();
+  const redisUp = await ensureRedis();
+
+  const publicUrl = withTunnel ? await startTunnel() : process.env.APP_PUBLIC_URL || null;
+  if (publicUrl) backendEnv.APP_PUBLIC_URL = publicUrl;
+
+  let botName = process.env.VITE_TELEGRAM_BOT_USERNAME || null;
+  if (botEnv.API_KEY && !botName) {
+    const bot = await telegramBotName(botEnv.API_KEY);
+    if (bot.name) botName = bot.name;
+    else log("dev", `telegram: ${bot.error}`);
+  }
 
   // The frontend starts only once the backend answers; before that every request would fail with
   // ECONNREFUSED and look like a bug. Compiling takes up to a minute.
@@ -254,8 +360,34 @@ async function main() {
     start("frontend", "npm run dev -- --strictPort", frontendDir, {
       ...process.env,
       BACKEND_URL: `http://localhost:${BACKEND_PORT}`,
+      // Vite passes VITE_ variables to the site: the "Open the bot" button needs the bot's name.
+      ...(botName ? { VITE_TELEGRAM_BOT_USERNAME: botName } : {}),
     });
+    printSummary();
     log("dev", "open http://localhost:5173  (Ctrl+C stops everything)");
+  };
+
+  const botRunning = withBot && existsSync(join(notifierDir, "config", ".env")) && ensureBotPackages();
+
+  // What works in this run, said once where it is easy to find.
+  const printSummary = () => {
+    const telegram = !botEnv.API_KEY
+      ? "off: no bot token in notifier/config/.env"
+      : !botName
+        ? "off: the bot token was not accepted (see above)"
+        : !botRunning
+          ? `bot @${botName} is not running, so linking a Telegram account does not work`
+          : redisUp
+            ? `on, bot @${botName}`
+            : `bot @${botName} runs, but without Redis (Docker) messages are not delivered`;
+    const github = publicUrl
+      ? `webhooks go to ${publicUrl}`
+      : "no public address: new commits arrive only through the scheduled check (npm run dev:tunnel fixes that)";
+    log("dev", `Telegram: ${telegram}`);
+    log("dev", `GitHub:   ${github}`);
+    if (withTunnel && publicUrl) {
+      log("dev", "          the address is new on every start: reconnect repositories connected in an earlier run");
+    }
   };
 
   log("dev", "waiting for the backend to compile and start (up to a minute)...");
@@ -272,9 +404,9 @@ async function main() {
     startFrontend();
   }, BACKEND_WAIT_MS);
 
-  if (withBot && existsSync(join(notifierDir, "config", ".env"))) {
+  if (botRunning) {
     start("bot", "python main.py", notifierDir);
-  } else if (withBot) {
+  } else if (withBot && !existsSync(join(notifierDir, "config", ".env"))) {
     log("dev", "bot skipped: notifier/config/.env not found (copy config/.env.example)");
   }
 }
