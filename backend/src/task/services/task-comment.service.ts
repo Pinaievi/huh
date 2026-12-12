@@ -15,6 +15,7 @@ const commentSelect = {
   body: true,
   createdAt: true,
   updatedAt: true,
+  editedAt: true,
   author: {
     select: {
       id: true,
@@ -23,6 +24,17 @@ const commentSelect = {
     },
   },
 } satisfies Prisma.TaskCommentSelect;
+
+type CommentRow = Prisma.TaskCommentGetPayload<{
+  select: typeof commentSelect;
+}>;
+
+function present(comment: CommentRow) {
+  return {
+    ...comment,
+    edited: comment.editedAt != null,
+  };
+}
 
 @Injectable()
 export class TaskCommentService {
@@ -33,11 +45,12 @@ export class TaskCommentService {
 
   async findAll(boardId: number, taskId: number) {
     await this.findTask(boardId, taskId);
-    return this.prisma.taskComment.findMany({
+    const comments = await this.prisma.taskComment.findMany({
       where: { taskId },
       select: commentSelect,
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
+    return comments.map(present);
   }
 
   async create(
@@ -64,6 +77,7 @@ export class TaskCommentService {
       data: { taskId, authorId, body: dto.body },
       select: commentSelect,
     });
+    const presented = present(comment);
 
     const recipients = new Set([
       task.creatorId,
@@ -86,7 +100,7 @@ export class TaskCommentService {
       ),
     );
 
-    return comment;
+    return presented;
   }
 
   async update(
@@ -100,11 +114,15 @@ export class TaskCommentService {
     if (comment.authorId !== userId) {
       throw new ForbiddenException("Only the comment author can edit it");
     }
-    return this.prisma.taskComment.update({
+    if (comment.body === dto.body) {
+      return present(comment);
+    }
+    const updated = await this.prisma.taskComment.update({
       where: { id: commentId },
-      data: { body: dto.body },
+      data: { body: dto.body, editedAt: new Date() },
       select: commentSelect,
     });
+    return present(updated);
   }
 
   async delete(
@@ -144,7 +162,7 @@ export class TaskCommentService {
   ) {
     const comment = await this.prisma.taskComment.findFirst({
       where: { id: commentId, taskId, task: { boardId } },
-      select: { id: true, authorId: true },
+      select: commentSelect,
     });
     if (!comment) {
       throw new NotFoundException("Comment not found");
