@@ -15,6 +15,9 @@ const withTunnel = process.argv.includes("--tunnel");
 const PG_PORT = 54329;
 const BACKEND_PORT = 3000;
 const databaseUrl = `postgresql://postgres:postgres@localhost:${PG_PORT}/app_db`;
+// The backend is installed with pnpm, so its tools are run through pnpm too: plain "npx" failed with
+// MODULE_NOT_FOUND on one machine where "pnpm exec" worked.
+const PNPM = "npx -y pnpm@10";
 
 // The bot and the backend share one Telegram bot: the backend needs its token to answer in the chat
 // (and to send reminders), and the same webhook secret the bot sends along with a link code.
@@ -306,8 +309,8 @@ async function main() {
   }
   // Every run, not only the first: a pull or merge can add packages and change the Prisma schema.
   // Both commands are quick when nothing changed.
-  run("install", "npx -y pnpm@10 install --frozen-lockfile --ignore-scripts", backendDir);
-  run("install", "npx prisma generate", backendDir, backendEnv);
+  run("install", `${PNPM} install --frozen-lockfile --ignore-scripts`, backendDir);
+  run("install", `${PNPM} exec prisma generate`, backendDir, backendEnv);
   if (!existsSync(join(frontendDir, "node_modules"))) {
     run("install", "npm install", frontendDir);
   }
@@ -335,7 +338,7 @@ async function main() {
   }
   log("dev", `postgres is up on port ${PG_PORT}`);
 
-  run("migrate", "npx prisma migrate deploy", backendDir, backendEnv);
+  run("migrate", `${PNPM} exec prisma migrate deploy`, backendDir, backendEnv);
 
   const redisUp = await ensureRedis();
 
@@ -391,7 +394,7 @@ async function main() {
   };
 
   log("dev", "waiting for the backend to compile and start (up to a minute)...");
-  const backend = start("backend", "npx nest start --watch", backendDir, backendEnv);
+  const backend = start("backend", `${PNPM} exec nest start --watch`, backendDir, backendEnv);
   backend.stdout.on("data", (data) => {
     if (String(data).includes("successfully started")) {
       log("dev", "backend is ready");
