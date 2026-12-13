@@ -719,6 +719,99 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/boards/{boardId}/tasks/{taskId}/comments:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [tasks]
+      summary: List comments on a task
+      operationId: listTaskComments
+      responses:
+        '200':
+          description: Comments in creation order. An edited comment keeps edited true.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TaskComment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [tasks]
+      summary: Comment on a task
+      operationId: createTaskComment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentRequest'
+      responses:
+        '201':
+          description: Comment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskComment'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/tasks/{taskId}/comments/{commentId}:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/TaskId'
+      - $ref: '#/components/parameters/CommentId'
+    patch:
+      tags: [tasks]
+      summary: Edit a comment
+      description: |
+        Only the author can edit. The new text replaces the old one and stays
+        on the task. editedAt is set once and edited remains true afterwards.
+      operationId: updateTaskComment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentRequest'
+      responses:
+        '200':
+          description: Updated comment, still attached to the task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskComment'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [tasks]
+      summary: Delete a comment
+      description: Author or board owner.
+      operationId: deleteTaskComment
+      responses:
+        '204':
+          description: Comment deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /api/boards/{boardId}/tasks/{taskId}/assignments:
     parameters:
       - $ref: '#/components/parameters/BoardId'
@@ -1245,6 +1338,13 @@ components:
       schema:
         type: integer
         minimum: 1
+    CommentId:
+      name: commentId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
     RepositoryId:
       name: repositoryId
       in: path
@@ -1701,6 +1801,46 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TaskAssignee'
+    TaskComment:
+      type: object
+      required:
+        [id, taskId, authorId, body, createdAt, updatedAt, editedAt, edited, author]
+      properties:
+        id:
+          type: integer
+        taskId:
+          type: integer
+        authorId:
+          type: integer
+          nullable: true
+        body:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        editedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Set when the author changes the text, and kept afterwards.
+        edited:
+          type: boolean
+          description: True once the comment has been edited. Stays true.
+        author:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/MemberUser'
+    CommentRequest:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 5000
     TaskAssignee:
       type: object
       required: [id, userId, user]

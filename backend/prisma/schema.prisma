@@ -287,6 +287,8 @@ model TaskComment {
   body      String   @db.Text
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
+  /// лишається після редагування тексту, щоб на коментарі було видно, що його змінили
+  editedAt  DateTime? @map("edited_at")
 
   task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
   author User? @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
