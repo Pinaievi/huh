@@ -186,6 +186,19 @@ async function ensureRedis() {
 }
 
 /**
+ * How to run cloudflared: by name when it is on PATH, otherwise from the folder its Windows installer
+ * uses, because a terminal or editor opened before the install does not see the new PATH.
+ */
+function findCloudflared() {
+  const installed = [process.env["ProgramFiles(x86)"], process.env.ProgramFiles]
+    .filter(Boolean)
+    .map((folder) => `"${join(folder, "cloudflared", "cloudflared.exe")}"`);
+  return ["cloudflared", ...installed].find(
+    (command) => spawnSync(`${command} --version`, { shell: true, stdio: "ignore" }).status === 0,
+  );
+}
+
+/**
  * GitHub sends pushes to a public address, which localhost is not. With --tunnel, a free Cloudflare
  * quick tunnel (no account needed) gives the backend one for the length of the run, and repositories
  * connected meanwhile get their webhook there. The address is new on every start.
@@ -196,13 +209,14 @@ async function startTunnel() {
     log("dev", `tunnel skipped: APP_PUBLIC_URL is already set to ${process.env.APP_PUBLIC_URL}`);
     return process.env.APP_PUBLIC_URL;
   }
-  if (spawnSync("cloudflared --version", { shell: true, stdio: "ignore" }).status !== 0) {
+  const cloudflared = findCloudflared();
+  if (!cloudflared) {
     log("dev", "tunnel skipped: cloudflared is not installed. Install it, open a new terminal and run again:");
     log("dev", "  winget install --id Cloudflare.cloudflared");
     return null;
   }
   log("dev", "opening a tunnel for GitHub webhooks (up to a minute)...");
-  const child = spawn(`cloudflared tunnel --no-autoupdate --url http://localhost:${BACKEND_PORT}`, { shell: true });
+  const child = spawn(`${cloudflared} tunnel --no-autoupdate --url http://localhost:${BACKEND_PORT}`, { shell: true });
   children.push(child);
   const url = await new Promise((done) => {
     let output = "";
