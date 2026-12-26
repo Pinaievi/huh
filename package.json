@@ -1,0 +1,15 @@
+{
+  "name": "synchro",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:no-bot": "node scripts/dev.mjs --no-bot",
+    "dev:tunnel": "node scripts/dev.mjs --tunnel",
+    "stop": "node scripts/dev.mjs --stop"
+  },
+  "devDependencies": {
+    "embedded-postgres": "16.15.0-beta.19"
+  }
+}

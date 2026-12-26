@@ -1,0 +1,2200 @@
+openapi: 3.1.0
+info:
+  title: Huh API
+  description: |
+    HTTP API for boards, columns, sprints, tasks, memberships, GitHub
+    repositories and authentication. Authentication uses httpOnly cookies set by the auth
+    endpoints. Swagger UI is available at `/api/docs` outside production.
+  version: 1.0.0
+servers:
+  - url: http://localhost:3000
+    description: Local development
+tags:
+  - name: auth
+  - name: users
+  - name: boards
+  - name: members
+  - name: columns
+  - name: sprints
+  - name: tasks
+  - name: repositories
+  - name: commits
+  - name: notifications
+  - name: health
+
+paths:
+  /api/auth/register:
+    post:
+      tags: [auth]
+      summary: Register a user
+      operationId: register
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicUser'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          description: Email is already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/auth/login:
+    post:
+      tags: [auth]
+      summary: Log in and set access and refresh cookies
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '201':
+          description: Cookies were set; response body is empty
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/auth/password/change:
+    post:
+      tags: [auth]
+      summary: Change the current user's password and revoke every session
+      operationId: changePassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeRequest'
+      responses:
+        '201':
+          description: Password changed, refresh sessions revoked, and auth cookies cleared
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/auth/refresh:
+    post:
+      tags: [auth]
+      summary: Rotate the refresh token and set new auth cookies
+      operationId: refresh
+      security:
+        - refreshCookie: []
+      requestBody:
+        required: false
+      responses:
+        '201':
+          description: Cookies were rotated; response body is empty
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/auth/logout:
+    post:
+      tags: [auth]
+      summary: Revoke the refresh session and clear auth cookies
+      operationId: logout
+      security: []
+      responses:
+        '201':
+          description: Refresh session revoked and cookies cleared; response body is empty
+
+  /api/users/me:
+    get:
+      tags: [users]
+      summary: Get the current user
+      operationId: getCurrentUser
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags: [users]
+      summary: Update the current user
+      operationId: updateCurrentUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Email is already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags: [users]
+      summary: Delete the current user
+      operationId: deleteCurrentUser
+      responses:
+        '200':
+          description: User deleted; response body is empty
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/boards:
+    post:
+      tags: [boards]
+      summary: Create a board with default columns
+      operationId: createBoard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBoardRequest'
+      responses:
+        '201':
+          description: Board created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Board'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    get:
+      tags: [boards]
+      summary: List boards of the current user
+      operationId: listBoards
+      responses:
+        '200':
+          description: Boards ordered by creation time descending
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Board'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/boards/{boardId}:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+    get:
+      tags: [boards]
+      summary: Get a board
+      operationId: getBoard
+      responses:
+        '200':
+          description: Board
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Board'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [boards]
+      summary: Update a board (owner only)
+      operationId: updateBoard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateBoardRequest'
+      responses:
+        '200':
+          description: Updated board
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Board'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [boards]
+      summary: Delete a board (owner only)
+      operationId: deleteBoard
+      responses:
+        '200':
+          description: Board deleted; response body is empty
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/members:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+    post:
+      tags: [members]
+      summary: Add a member (owner only)
+      operationId: addBoardMember
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMembershipRequest'
+      responses:
+        '201':
+          description: Membership created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Membership'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: User is already a member
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      tags: [members]
+      summary: List board members
+      operationId: listBoardMembers
+      responses:
+        '200':
+          description: Board members
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Membership'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/members/{memberId}:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/MemberId'
+    get:
+      tags: [members]
+      summary: Get a board membership
+      operationId: getBoardMember
+      responses:
+        '200':
+          description: Membership
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Membership'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [members]
+      summary: Change a member role (owner only)
+      operationId: updateBoardMember
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMembershipRequest'
+      responses:
+        '200':
+          description: Updated membership
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Membership'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [members]
+      summary: Remove yourself or a member as owner
+      operationId: removeBoardMember
+      responses:
+        '200':
+          description: Membership deleted; response body is empty
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/columns:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+    post:
+      tags: [columns]
+      summary: Create a custom column (owner only)
+      operationId: createBoardColumn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateColumnRequest'
+      responses:
+        '201':
+          description: Column created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Column'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    get:
+      tags: [columns]
+      summary: List board columns
+      operationId: listBoardColumns
+      responses:
+        '200':
+          description: Columns ordered by position
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Column'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/columns/{columnId}:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/ColumnId'
+    get:
+      tags: [columns]
+      summary: Get a board column
+      operationId: getBoardColumn
+      responses:
+        '200':
+          description: Column
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Column'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [columns]
+      summary: Update a column (owner only)
+      operationId: updateBoardColumn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateColumnRequest'
+      responses:
+        '200':
+          description: Updated column
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Column'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [columns]
+      summary: Delete a custom column (owner only)
+      operationId: deleteBoardColumn
+      responses:
+        '200':
+          description: Column deleted; response body is empty
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Default column or column containing tasks cannot be deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/boards/{boardId}/sprints:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+    post:
+      tags: [sprints]
+      summary: Create a sprint (owner only)
+      operationId: createSprint
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSprintRequest'
+      responses:
+        '201':
+          description: Sprint created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sprint'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    get:
+      tags: [sprints]
+      summary: List board sprints
+      operationId: listSprints
+      responses:
+        '200':
+          description: Sprints ordered by start date
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Sprint'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/sprints/{sprintId}:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/SprintId'
+    get:
+      tags: [sprints]
+      summary: Get a sprint
+      operationId: getSprint
+      responses:
+        '200':
+          description: Sprint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sprint'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [sprints]
+      summary: Update a sprint (owner only)
+      operationId: updateSprint
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSprintRequest'
+      responses:
+        '200':
+          description: Updated sprint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sprint'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [sprints]
+      summary: Delete a sprint (owner only)
+      operationId: deleteSprint
+      responses:
+        '200':
+          description: Sprint deleted; response body is empty
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/sprints/{sprintId}/report:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/SprintId'
+    get:
+      tags: [sprints]
+      summary: Get the sprint report saved when the sprint was completed
+      operationId: getSprintReport
+      responses:
+        '200':
+          description: Frozen sprint statistics. Later task edits do not change this report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SprintReport'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Sprint does not exist, or it has not been completed yet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/boards/{boardId}/tasks:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+    post:
+      tags: [tasks]
+      summary: Create a task
+      operationId: createTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaskRequest'
+      responses:
+        '201':
+          description: Task created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    get:
+      tags: [tasks]
+      summary: List board tasks
+      operationId: listTasks
+      responses:
+        '200':
+          description: Tasks ordered by column and position
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Task'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/tasks/{taskId}:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [tasks]
+      summary: Get a task
+      operationId: getTask
+      responses:
+        '200':
+          description: Task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [tasks]
+      summary: Update a task
+      operationId: updateTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTaskRequest'
+      responses:
+        '200':
+          description: Updated task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [tasks]
+      summary: Delete a task (owner only)
+      operationId: deleteTask
+      responses:
+        '200':
+          description: Task deleted; response body is empty
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/tasks/{taskId}/comments:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [tasks]
+      summary: List comments on a task
+      operationId: listTaskComments
+      responses:
+        '200':
+          description: Comments in creation order. An edited comment keeps edited true.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TaskComment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [tasks]
+      summary: Comment on a task
+      operationId: createTaskComment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentRequest'
+      responses:
+        '201':
+          description: Comment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskComment'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/tasks/{taskId}/comments/{commentId}:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/TaskId'
+      - $ref: '#/components/parameters/CommentId'
+    patch:
+      tags: [tasks]
+      summary: Edit a comment
+      description: |
+        Only the author can edit. The new text replaces the old one and stays
+        on the task. editedAt is set once and edited remains true afterwards.
+      operationId: updateTaskComment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentRequest'
+      responses:
+        '200':
+          description: Updated comment, still attached to the task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskComment'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [tasks]
+      summary: Delete a comment
+      description: Author or board owner.
+      operationId: deleteTaskComment
+      responses:
+        '204':
+          description: Comment deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/tasks/{taskId}/assignments:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/TaskId'
+    post:
+      tags: [tasks]
+      summary: Assign a board member to a task
+      operationId: assignTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAssignmentRequest'
+      responses:
+        '201':
+          description: Assignment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/boards/{boardId}/tasks/{taskId}/assignments/{assignmentId}:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/TaskId'
+      - $ref: '#/components/parameters/AssignmentId'
+    delete:
+      tags: [tasks]
+      summary: Remove a task assignment
+      operationId: unassignTask
+      responses:
+        '200':
+          description: Assignment deleted; response body is empty
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/repositories:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+    post:
+      tags: [repositories]
+      summary: Connect a GitHub repository
+      description: |
+        Board owner only. The token is a fine-grained PAT with Contents
+        read and Webhooks read and write on this repository. The token and
+        webhook secret are stored encrypted and are not returned. Configure
+        APP_PUBLIC_URL and a unique TOKEN_ENCRYPTION_KEY before connecting.
+      operationId: createRepository
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRepositoryRequest'
+      responses:
+        '201':
+          description: Repository connected and a push webhook registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GitRepository'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Repository integration configuration is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      tags: [repositories]
+      summary: List repositories connected to a board
+      operationId: listRepositories
+      responses:
+        '200':
+          description: Repositories ordered by creation time
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GitRepository'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/repositories/{repositoryId}:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/RepositoryId'
+    patch:
+      tags: [repositories]
+      summary: Replace the repository access token
+      description: Board owner only. A valid token clears an ERROR status and schedules a sync.
+      operationId: updateRepositoryToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRepositoryRequest'
+      responses:
+        '200':
+          description: Token replaced
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GitRepository'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [repositories]
+      summary: Disconnect a repository and delete its webhook
+      operationId: deleteRepository
+      responses:
+        '200':
+          description: Repository deleted; response body is empty
+        '400':
+          description: GitHub could not be reached, so the repository was kept
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/repositories/{repositoryId}/commits:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/RepositoryId'
+    get:
+      tags: [commits]
+      summary: List commits stored for a repository
+      operationId: listRepositoryCommits
+      parameters:
+        - name: unlinked
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ['true', 'false']
+          description: When true, only commits that are not linked to a task are returned.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+          description: Maximum number of commits to return.
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          description: Number of commits to skip.
+      responses:
+        '200':
+          description: Commits ordered by commit time
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GitCommit'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/tasks/{taskId}/commits:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [commits]
+      summary: List commits linked to a task
+      operationId: listTaskCommits
+      responses:
+        '200':
+          description: Commits ordered by commit time
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GitCommit'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/commits/{commitId}/tasks:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/CommitId'
+    post:
+      tags: [commits]
+      summary: Link a commit to a task on the same board
+      operationId: linkCommit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkCommitRequest'
+      responses:
+        '200':
+          description: Link created or already present
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskCommitLink'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/boards/{boardId}/commits/{commitId}/tasks/{taskId}:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+      - $ref: '#/components/parameters/CommitId'
+      - $ref: '#/components/parameters/TaskId'
+    delete:
+      tags: [commits]
+      summary: Remove a commit link without deleting the commit
+      operationId: unlinkCommit
+      responses:
+        '200':
+          description: Link removed; response body is empty
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/github/webhook:
+    post:
+      tags: [repositories]
+      summary: Receive a GitHub push webhook
+      description: |
+        Public endpoint. The body signature is checked against the repository
+        webhook secret. A push of more than 20 commits is stored from the
+        payload and the rest is pulled by the sync job.
+      operationId: githubWebhook
+      security: []
+      parameters:
+        - name: X-Hub-Signature-256
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-GitHub-Event
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Event accepted
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Signature does not match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/health/live:
+    get:
+      tags: [health]
+      summary: Liveness probe
+      operationId: livenessProbe
+      security: []
+      responses:
+        '200':
+          description: Process is alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LivenessSuccess'
+
+  /api/health/ready:
+    get:
+      tags: [health]
+      summary: Readiness probe
+      operationId: readinessProbe
+      security: []
+      responses:
+        '200':
+          description: Dependencies are healthy or degraded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessSuccess'
+        '503':
+          description: A critical dependency is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessError'
+
+  /api/notifications:
+    get:
+      tags: [notifications]
+      summary: List web notifications for the current user
+      operationId: listNotifications
+      responses:
+        '200':
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Notification'
+  /api/notifications/stream:
+    get:
+      tags: [notifications]
+      summary: Stream new notifications for the current user
+      operationId: streamNotifications
+      responses:
+        '200':
+          description: Server-sent events stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+  /api/notifications/telegram/link:
+    post:
+      tags: [notifications]
+      summary: Create a one-hour Telegram linking code
+      operationId: createTelegramLink
+      responses:
+        '201':
+          description: Telegram linking code
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelegramLinkCode'
+  /api/notifications/telegram/status:
+    get:
+      tags: [notifications]
+      summary: Get Telegram connection status
+      operationId: getTelegramStatus
+      responses:
+        '200':
+          description: Telegram connection status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelegramStatus'
+  /api/notifications/telegram:
+    delete:
+      tags: [notifications]
+      summary: Disconnect Telegram from the current user
+      operationId: unlinkTelegram
+      responses:
+        '200':
+          description: Telegram disconnected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelegramStatus'
+  /api/notifications/{notificationId}:
+    get:
+      tags: [notifications]
+      summary: Get one web notification
+      operationId: getNotification
+      parameters:
+        - $ref: '#/components/parameters/NotificationId'
+      responses:
+        '200':
+          description: Notification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '404':
+          description: Notification not found
+  /api/notifications/read:
+    patch:
+      tags: [notifications]
+      summary: Mark all web notifications as read
+      operationId: markAllNotificationsRead
+      responses:
+        '200':
+          description: Number of updated notifications
+  /api/notifications/{notificationId}/read:
+    patch:
+      tags: [notifications]
+      summary: Mark one web notification as read
+      operationId: markNotificationRead
+      parameters:
+        - $ref: '#/components/parameters/NotificationId'
+      responses:
+        '200':
+          description: Updated notification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '404':
+          description: Notification not found
+  /api/telegram/webhook:
+    post:
+      tags: [notifications]
+      summary: Receive Telegram bot updates
+      operationId: telegramWebhook
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Update accepted
+
+components:
+  securitySchemes:
+    accessCookie:
+      type: apiKey
+      in: cookie
+      name: access_token
+      description: HttpOnly access JWT cookie set by login or refresh.
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: refresh_token
+      description: HttpOnly refresh JWT cookie set by login or refresh.
+  parameters:
+    BoardId:
+      name: boardId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    MemberId:
+      name: memberId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    ColumnId:
+      name: columnId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    SprintId:
+      name: sprintId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    AssignmentId:
+      name: assignmentId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    CommentId:
+      name: commentId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    RepositoryId:
+      name: repositoryId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    CommitId:
+      name: commitId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    NotificationId:
+      name: notificationId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  responses:
+    ValidationError:
+      description: Request validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Missing or invalid access cookie
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: The authenticated user cannot perform this action
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource not found or the user is not a board member
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Operation conflicts with the current resource state
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+        message:
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: string
+        error:
+          type: string
+      required: [statusCode, message]
+    RegisterRequest:
+      type: object
+      required: [username, email, password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          minLength: 6
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          minLength: 6
+    PasswordChangeRequest:
+      type: object
+      required: [oldPassword, newPassword]
+      properties:
+        oldPassword:
+          type: string
+          format: password
+          minLength: 6
+        newPassword:
+          type: string
+          format: password
+          minLength: 6
+    PublicUser:
+      type: object
+      required: [id, username, email, createdAt]
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+        createdAt:
+          type: string
+          format: date-time
+    User:
+      allOf:
+        - $ref: '#/components/schemas/PublicUser'
+        - type: object
+          required: [notificationChannel, telegramChatId, updatedAt]
+          properties:
+            notificationChannel:
+              $ref: '#/components/schemas/NotificationChannel'
+            telegramChatId:
+              type: string
+              nullable: true
+            updatedAt:
+              type: string
+              format: date-time
+    UpdateUserRequest:
+      type: object
+      minProperties: 1
+      properties:
+        username:
+          type: string
+          minLength: 3
+        email:
+          type: string
+          format: email
+        notificationChannel:
+          $ref: '#/components/schemas/NotificationChannel'
+    Board:
+      type: object
+      required: [id, name, allowEditOthers, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+          nullable: true
+        code:
+          type: string
+        allowEditOthers:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateBoardRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        allowEditOthers:
+          type: boolean
+    UpdateBoardRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          nullable: true
+        allowEditOthers:
+          type: boolean
+    Membership:
+      type: object
+      required: [id, boardId, userId, role, createdAt, updatedAt, user]
+      properties:
+        id:
+          type: integer
+        boardId:
+          type: integer
+        userId:
+          type: integer
+        role:
+          $ref: '#/components/schemas/BoardRole'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        user:
+          $ref: '#/components/schemas/MemberUser'
+    MemberUser:
+      type: object
+      required: [id, username, email]
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+          nullable: true
+        email:
+          type: string
+          format: email
+    CreateMembershipRequest:
+      oneOf:
+        - type: object
+          required: [userId]
+          properties:
+            userId:
+              type: integer
+              minimum: 1
+        - type: object
+          required: [email]
+          properties:
+            email:
+              type: string
+              format: email
+    UpdateMembershipRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          $ref: '#/components/schemas/BoardRole'
+    Column:
+      type: object
+      required: [id, boardId, name, kind, position, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        boardId:
+          type: integer
+        name:
+          type: string
+          nullable: true
+        kind:
+          $ref: '#/components/schemas/BoardColumnKind'
+        position:
+          type: integer
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateColumnRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        position:
+          type: integer
+          minimum: 0
+    UpdateColumnRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          nullable: true
+        position:
+          type: integer
+          minimum: 0
+    Sprint:
+      type: object
+      required: [id, boardId, name, startDate, endDate, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        boardId:
+          type: integer
+        name:
+          type: string
+          nullable: true
+        startDate:
+          type: string
+          format: date-time
+          nullable: true
+        endDate:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: '#/components/schemas/SprintStatus'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateSprintRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        startDate:
+          type: string
+          format: date-time
+        endDate:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/SprintStatus'
+    UpdateSprintRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          nullable: true
+        startDate:
+          type: string
+          format: date-time
+          nullable: true
+        endDate:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: '#/components/schemas/SprintStatus'
+    SprintReport:
+      type: object
+      required:
+        [sprintId, boardId, name, startDate, endDate, totalTasks, doneTasks,
+         notDoneTasks, estimateMinutes, spentMinutes, tasks, createdAt]
+      properties:
+        sprintId:
+          type: integer
+        boardId:
+          type: integer
+        name:
+          type: string
+          nullable: true
+        startDate:
+          type: string
+          format: date-time
+          nullable: true
+        endDate:
+          type: string
+          format: date-time
+          nullable: true
+        totalTasks:
+          type: integer
+        doneTasks:
+          type: integer
+        notDoneTasks:
+          type: integer
+        estimateMinutes:
+          type: integer
+          description: Sum of task estimates at completion. Missing estimates count as 0.
+        spentMinutes:
+          type: integer
+          description: Sum of time logged on sprint tasks at completion.
+        tasks:
+          type: array
+          items:
+            type: object
+            required:
+              [id, title, estimateMinutes, spentMinutes, completed, columnKind]
+            properties:
+              id:
+                type: integer
+              title:
+                type: string
+                nullable: true
+              estimateMinutes:
+                type: integer
+                nullable: true
+              spentMinutes:
+                type: integer
+              completed:
+                type: boolean
+              columnKind:
+                $ref: '#/components/schemas/BoardColumnKind'
+        createdAt:
+          type: string
+          format: date-time
+    Task:
+      type: object
+      required:
+        [id, boardId, issueNumber, columnId, sprintId, creatorId, parentTaskId, title,
+         description, estimateMinutes, spentMinutes, deadline, position, completedAt,
+         createdAt, updatedAt, column, assignees]
+      properties:
+        id:
+          type: integer
+        issueNumber:
+          type: integer
+        boardId:
+          type: integer
+        columnId:
+          type: integer
+        sprintId:
+          type: integer
+          nullable: true
+        creatorId:
+          type: integer
+        parentTaskId:
+          type: integer
+          nullable: true
+        title:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        estimateMinutes:
+          type: integer
+          nullable: true
+        spentMinutes:
+          type: integer
+        deadline:
+          type: string
+          format: date-time
+          nullable: true
+        position:
+          type: integer
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        column:
+          type: object
+          required: [id, name, kind]
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+              nullable: true
+            kind:
+              $ref: '#/components/schemas/BoardColumnKind'
+        assignees:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskAssignee'
+    TaskComment:
+      type: object
+      required:
+        [id, taskId, authorId, body, createdAt, updatedAt, editedAt, edited, author]
+      properties:
+        id:
+          type: integer
+        taskId:
+          type: integer
+        authorId:
+          type: integer
+          nullable: true
+        body:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        editedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Set when the author changes the text, and kept afterwards.
+        edited:
+          type: boolean
+          description: True once the comment has been edited. Stays true.
+        author:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/MemberUser'
+    CommentRequest:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 5000
+    TaskAssignee:
+      type: object
+      required: [id, userId, user]
+      properties:
+        id:
+          type: integer
+        userId:
+          type: integer
+        user:
+          $ref: '#/components/schemas/MemberUser'
+    CreateTaskRequest:
+      type: object
+      required: [columnId]
+      properties:
+        columnId:
+          type: integer
+          minimum: 1
+        sprintId:
+          type: integer
+          minimum: 1
+          nullable: true
+        parentTaskId:
+          type: integer
+          minimum: 1
+          nullable: true
+        title:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        estimateMinutes:
+          type: integer
+          minimum: 0
+          nullable: true
+        deadline:
+          type: string
+          format: date-time
+          nullable: true
+        position:
+          type: integer
+          minimum: 0
+    UpdateTaskRequest:
+      type: object
+      minProperties: 1
+      properties:
+        columnId:
+          type: integer
+          minimum: 1
+        sprintId:
+          type: integer
+          minimum: 1
+          nullable: true
+        parentTaskId:
+          type: integer
+          minimum: 1
+          nullable: true
+        title:
+          type: string
+          minLength: 1
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        estimateMinutes:
+          type: integer
+          minimum: 0
+          nullable: true
+        spentMinutes:
+          type: integer
+          minimum: 0
+        deadline:
+          type: string
+          format: date-time
+          nullable: true
+        position:
+          type: integer
+          minimum: 0
+    CreateAssignmentRequest:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: integer
+          minimum: 1
+    Assignment:
+      type: object
+      required: [id, taskId, userId]
+      properties:
+        id:
+          type: integer
+        taskId:
+          type: integer
+        userId:
+          type: integer
+    CreateRepositoryRequest:
+      type: object
+      required: [url, accessToken]
+      properties:
+        url:
+          type: string
+          format: uri
+          examples:
+            - https://github.com/owner/repo
+        accessToken:
+          type: string
+          format: password
+          minLength: 1
+    UpdateRepositoryRequest:
+      type: object
+      required: [accessToken]
+      properties:
+        accessToken:
+          type: string
+          format: password
+          minLength: 1
+    GitRepositoryStatus:
+      type: string
+      enum: [ACTIVE, ERROR]
+    GitRepository:
+      type: object
+      required:
+        [id, boardId, url, owner, name, githubRepoId, defaultBranch, webhookId,
+         status, syncedUntil, nextSyncAt, syncAttempt, lastSyncError,
+         lastSyncedAt, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        boardId:
+          type: integer
+        url:
+          type: string
+        owner:
+          type: string
+        name:
+          type: string
+        githubRepoId:
+          type: integer
+        defaultBranch:
+          type: string
+          nullable: true
+        webhookId:
+          type: integer
+          nullable: true
+        status:
+          $ref: '#/components/schemas/GitRepositoryStatus'
+        syncedUntil:
+          type: string
+          format: date-time
+        nextSyncAt:
+          type: string
+          format: date-time
+        syncAttempt:
+          type: integer
+        lastSyncError:
+          type: string
+          nullable: true
+        lastSyncedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    GitCommit:
+      type: object
+      required:
+        [id, repositoryId, sha, message, authorName, authorUserId, committedAt,
+         createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        repositoryId:
+          type: integer
+        sha:
+          type: string
+        message:
+          type: string
+          nullable: true
+        authorName:
+          type: string
+          nullable: true
+        authorUserId:
+          type: integer
+          nullable: true
+        committedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    LinkCommitRequest:
+      type: object
+      required: [taskId]
+      properties:
+        taskId:
+          type: integer
+          minimum: 1
+    TaskCommitLink:
+      type: object
+      required: [id, commitId, taskId, createdAt]
+      properties:
+        id:
+          type: integer
+        commitId:
+          type: integer
+        taskId:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+    BoardRole:
+      type: string
+      enum: [OWNER, MEMBER]
+    NotificationChannel:
+      type: string
+      enum: [WEB, TELEGRAM]
+    Notification:
+      type: object
+      required: [id, type, payload, channel, status, readAt, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+          nullable: true
+          enum: [TASK_CHANGED, SPRINT_FINISHED, TASK_DEADLINE_SOON, TASK_OVERDUE, SPRINT_ENDING_SOON]
+          description: >
+            TASK_CHANGED payload is
+            { task_id, task_title, changed_by, changes: { field: [old, new] } }.
+            TASK_DEADLINE_SOON and TASK_OVERDUE payload is
+            { board_id, board_name, task_id, task_title, deadline }.
+            SPRINT_FINISHED payload is { sprint_id, sprint_name, done, not_done }.
+            SPRINT_ENDING_SOON payload is
+            { board_id, board_name, sprint_id, sprint_name, end_date }.
+        payload:
+          nullable: true
+        channel:
+          $ref: '#/components/schemas/NotificationChannel'
+        status:
+          type: string
+          enum: [PENDING, DELIVERED, FAILED]
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    TelegramLinkCode:
+      type: object
+      required: [code, expiresAt]
+      properties:
+        code:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+    TelegramStatus:
+      type: object
+      required: [connected, telegramChatId]
+      properties:
+        connected:
+          type: boolean
+        telegramChatId:
+          type: string
+          nullable: true
+    BoardColumnKind:
+      type: string
+      enum: [BACKLOG, IN_PROGRESS, DONE, CUSTOM]
+    SprintStatus:
+      type: string
+      enum: [PLANNED, ACTIVE, COMPLETED]
+    BaseHealthResponse:
+      type: object
+      required: [details]
+      properties:
+        info:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ServiceUp'
+        error:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ServiceDown'
+        details:
+          type: object
+          additionalProperties:
+            oneOf:
+              - $ref: '#/components/schemas/ServiceUp'
+              - $ref: '#/components/schemas/ServiceDown'
+    ServiceUp:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: up
+      additionalProperties: false
+    ServiceDown:
+      type: object
+      required: [status, message]
+      properties:
+        status:
+          type: string
+          const: down
+        message:
+          type: string
+      additionalProperties: false
+    LivenessSuccess:
+      allOf:
+        - $ref: '#/components/schemas/BaseHealthResponse'
+        - type: object
+          required: [status, probe]
+          properties:
+            status:
+              type: string
+              const: ok
+            probe:
+              type: string
+              const: liveness
+    ReadinessSuccess:
+      allOf:
+        - $ref: '#/components/schemas/BaseHealthResponse'
+        - type: object
+          required: [status, probe]
+          properties:
+            status:
+              type: string
+              enum: [ok, warn]
+            probe:
+              type: string
+              const: readiness
+    ReadinessError:
+      allOf:
+        - $ref: '#/components/schemas/BaseHealthResponse'
+        - type: object
+          required: [status, probe]
+          properties:
+            status:
+              type: string
+              const: error
+            probe:
+              type: string
+              const: readiness
+
+security:
+  - accessCookie: []

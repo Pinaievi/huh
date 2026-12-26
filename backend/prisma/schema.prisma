@@ -1,0 +1,412 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum BoardRole {
+  OWNER
+  MEMBER
+
+  @@map("board_role")
+}
+
+enum NotificationChannel {
+  WEB
+  TELEGRAM
+
+  @@map("notification_channel")
+}
+
+enum GitRepositoryStatus {
+  ACTIVE
+  ERROR
+
+  @@map("git_repository_status")
+}
+
+enum SprintStatus {
+  PLANNED
+  ACTIVE
+  COMPLETED
+
+  @@map("sprint_status")
+}
+
+enum NotificationType {
+  TASK_CHANGED
+  TASK_COMMENTED
+  SPRINT_FINISHED
+  TASK_DEADLINE_SOON
+  TASK_OVERDUE
+  SPRINT_ENDING_SOON
+
+  @@map("notification_type")
+}
+
+enum NotificationStatus {
+  PENDING
+  DELIVERED
+  FAILED
+
+  @@map("notification_status")
+}
+
+enum BoardColumnKind {
+  BACKLOG
+  IN_PROGRESS
+  DONE
+  CUSTOM
+
+  @@map("board_column_kind")
+}
+
+model User {
+  id                  Int                 @id @default(autoincrement())
+  email               String              @unique
+  username            String?
+  /// bcrypt/argon2, не plain text
+  passwordHash        String?             @map("password_hash")
+  /// Ф9: канал сповіщень
+  notificationChannel NotificationChannel @default(WEB) @map("notification_channel")
+  /// заповнюється після підключення бота
+  telegramChatId      String?             @map("telegram_chat_id")
+  createdAt           DateTime            @default(now()) @map("created_at")
+  updatedAt           DateTime            @updatedAt @map("updated_at")
+
+  refreshTokens  RefreshToken[]
+  boardMembers   BoardMember[]
+  createdTasks   Task[]         @relation("TaskCreator")
+  taskAssignees  TaskAssignee[]
+  authoredComments TaskComment[] @relation("CommentAuthor")
+  notifications  Notification[]
+  telegramLinkTokens TelegramLinkToken[]
+  authoredCommits GitCommit[]
+
+  @@map("users")
+}
+
+model TelegramLinkToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt, usedAt])
+  @@map("telegram_link_tokens")
+}
+
+/// Один рядок = одна сесія (пристрій). Вихід = видалення рядка
+model RefreshToken {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  /// зберігаємо хеш refresh-токена. Access-токен (JWT) у БД не зберігається
+  tokenHash String?  @unique @map("token_hash")
+  expiresAt DateTime? @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model Board {
+  id              Int      @id @default(autoincrement())
+  name            String?
+  code            String   @unique
+  nextTaskNumber  Int      @default(1) @map("next_task_number")
+  /// Ф12: чи можуть учасники редагувати чужі задачі
+  allowEditOthers Boolean  @default(false) @map("allow_edit_others")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  members      BoardMember[]
+  columns      BoardColumn[]
+  sprints      Sprint[]
+  tasks        Task[]
+  repositories GitRepository[]
+  transitions  BoardColumnTransition[]
+
+  @@map("boards")
+}
+
+model BoardMember {
+  id        Int       @id @default(autoincrement())
+  boardId   Int       @map("board_id")
+  userId    Int       @map("user_id")
+  /// OWNER створює таблицю та керує учасниками
+  role      BoardRole @default(MEMBER)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([boardId, userId])
+  @@index([userId])
+  @@map("board_members")
+}
+
+model BoardColumn {
+  id        Int      @id @default(autoincrement())
+  boardId   Int      @map("board_id")
+  name      String?
+  kind      BoardColumnKind @default(CUSTOM)
+  /// порядок стовпчика в таблиці
+  position  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  board Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  tasks Task[]
+  outgoingTransitions BoardColumnTransition[] @relation("TransitionFrom")
+  incomingTransitions BoardColumnTransition[] @relation("TransitionTo")
+
+  @@index([boardId])
+  @@unique([boardId, position])
+  @@map("board_columns")
+}
+
+model BoardColumnTransition {
+  id           Int @id @default(autoincrement())
+  boardId      Int @map("board_id")
+  fromColumnId Int @map("from_column_id")
+  toColumnId   Int @map("to_column_id")
+
+  board      Board       @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  fromColumn BoardColumn @relation("TransitionFrom", fields: [fromColumnId], references: [id], onDelete: Cascade)
+  toColumn   BoardColumn @relation("TransitionTo", fields: [toColumnId], references: [id], onDelete: Cascade)
+
+  @@unique([boardId, fromColumnId, toColumnId])
+  @@index([boardId])
+  @@map("board_column_transitions")
+}
+
+model Sprint {
+  id        Int          @id @default(autoincrement())
+  boardId   Int          @map("board_id")
+  name      String?
+  startDate DateTime?    @map("start_date") @db.Date
+  endDate   DateTime?    @map("end_date") @db.Date
+  status    SprintStatus @default(PLANNED)
+  /// нагадування про кінець надсилається один раз
+  endingSoonSentAt DateTime? @map("ending_soon_sent_at")
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+
+  board  Board         @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  tasks  Task[]
+  report SprintReport?
+
+  @@index([boardId])
+  @@index([status, endDate])
+  @@map("sprints")
+}
+
+/// знімок статистики на момент завершення; пізні правки задач його не змінюють
+model SprintReport {
+  id        Int      @id @default(autoincrement())
+  sprintId  Int      @unique @map("sprint_id")
+  payload   Json     @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at")
+
+  sprint Sprint @relation(fields: [sprintId], references: [id], onDelete: Cascade)
+
+  @@map("sprint_reports")
+}
+
+model Task {
+  /// використовується в коміті: BOARD-номер задачі
+  id              Int       @id @default(autoincrement())
+  boardId         Int       @map("board_id")
+  issueNumber     Int       @map("issue_number")
+  columnId        Int       @map("column_id")
+  /// може бути null (беклог)
+  sprintId        Int?      @map("sprint_id")
+  creatorId       Int       @map("creator_id")
+  /// батьківська задача (parent), а ця стає дочірньою (kid)
+  parentTaskId    Int?      @map("parent_task_id")
+  title           String?
+  description     String?   @db.Text
+  /// Ф8: планова тривалість
+  estimateMinutes Int?      @map("estimate_minutes")
+  /// для аналітики спринту
+  spentMinutes    Int       @default(0) @map("spent_minutes")
+  /// дедлайн; нагадування «скоро» і «прострочено» надсилаються по одному разу
+  deadline             DateTime?
+  deadlineSoonSentAt   DateTime? @map("deadline_soon_sent_at")
+  overdueSentAt        DateTime? @map("overdue_sent_at")
+  /// порядок у стовпчику
+  position        Int       @default(0)
+  completedAt     DateTime? @map("completed_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  board      Board       @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  column     BoardColumn @relation(fields: [columnId], references: [id])
+  sprint     Sprint?     @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+  creator    User        @relation("TaskCreator", fields: [creatorId], references: [id])
+  parentTask Task?       @relation("TaskHierarchy", fields: [parentTaskId], references: [id], onDelete: SetNull)
+  subTasks   Task[]      @relation("TaskHierarchy")
+
+  assignees TaskAssignee[]
+  commits   TaskCommit[]
+  comments  TaskComment[]
+
+  @@index([boardId])
+  @@index([columnId])
+  @@index([sprintId])
+  @@index([creatorId])
+  @@index([parentTaskId])
+  @@index([deadline])
+  @@unique([columnId, position])
+  @@unique([boardId, issueNumber])
+  @@map("tasks")
+}
+
+model TaskComment {
+  id        Int      @id @default(autoincrement())
+  taskId    Int      @map("task_id")
+  authorId  Int?     @map("author_id")
+  body      String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  /// лишається після редагування тексту, щоб на коментарі було видно, що його змінили
+  editedAt  DateTime? @map("edited_at")
+
+  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author User? @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([taskId, createdAt])
+  @@index([authorId])
+  @@map("task_comments")
+}
+
+model TaskAssignee {
+  id        Int      @id @default(autoincrement())
+  taskId    Int      @map("task_id")
+  userId    Int      @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, userId])
+  @@index([userId])
+  @@map("task_assignees")
+}
+
+model Notification {
+  id        Int                 @id @default(autoincrement())
+  userId    Int                 @map("user_id")
+  type      NotificationType?
+  /// TASK_CHANGED: { task_id, task_title, changed_by, changes: { field: [old, new] } }
+  /// TASK_DEADLINE_SOON, TASK_OVERDUE: { board_id, board_name, task_id, task_title, deadline }
+  /// SPRINT_FINISHED: { sprint_id, sprint_name, done, not_done }
+  /// SPRINT_ENDING_SOON: { board_id, board_name, sprint_id, sprint_name, end_date }
+  payload   Json?               @db.JsonB
+  channel   NotificationChannel?
+  /// FAILED у telegram => дублюємо на WEB
+  status    NotificationStatus  @default(PENDING)
+  /// null = не прочитано
+  readAt    DateTime?           @map("read_at")
+  createdAt DateTime            @default(now()) @map("created_at")
+  updatedAt DateTime            @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+model GitRepository {
+  id             Int                 @id @default(autoincrement())
+  boardId        Int                 @map("board_id")
+  url            String
+  owner          String
+  name           String
+  githubRepoId   Int                 @map("github_repo_id")
+  defaultBranch  String?             @map("default_branch")
+  /// AES-256-GCM, не plain text
+  accessTokenEnc String              @map("access_token_enc") @db.Text
+  webhookId      Int?                @map("webhook_id")
+  /// AES-256-GCM, не plain text
+  webhookSecret  String              @map("webhook_secret") @db.Text
+  status         GitRepositoryStatus @default(ACTIVE)
+  /// коміти старіші за цей час не дочитуємо
+  syncedUntil    DateTime            @map("synced_until")
+  nextSyncAt     DateTime            @default(now()) @map("next_sync_at")
+  syncIntervalMs Int                 @default(60000) @map("sync_interval_ms")
+  lastWebhookAt  DateTime?           @map("last_webhook_at")
+  branchHeads    Json                @default("{}") @map("branch_heads") @db.JsonB
+  branchesEtag   String?             @map("branches_etag")
+  commitEtags    Json                @default("{}") @map("commit_etags") @db.JsonB
+  syncAttempt    Int                 @default(0) @map("sync_attempt")
+  lastSyncError  String?             @map("last_sync_error") @db.Text
+  lastSyncedAt   DateTime?           @map("last_synced_at")
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+
+  board   Board       @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  commits GitCommit[]
+
+  @@unique([boardId, githubRepoId])
+  @@index([boardId])
+  @@index([githubRepoId])
+  @@index([status, nextSyncAt])
+  @@map("git_repositories")
+}
+
+/// один рядок на коміт, навіть якщо задача ще не відома
+model GitCommit {
+  id           Int       @id @default(autoincrement())
+  repositoryId Int       @map("repository_id")
+  sha          String
+  message      String?   @db.Text
+  authorName   String?   @map("author_name")
+  /// якщо автора вдалося визначити
+  authorUserId Int?      @map("author_user_id")
+  committedAt  DateTime? @map("committed_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  repository GitRepository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  authorUser User?         @relation(fields: [authorUserId], references: [id], onDelete: SetNull)
+  links      TaskCommit[]
+
+  @@unique([repositoryId, sha])
+  @@index([authorUserId])
+  @@map("git_commits")
+}
+
+/// немає рядка — коміт є, задачі немає
+model TaskCommit {
+  id        Int      @id @default(autoincrement())
+  commitId  Int      @map("commit_id")
+  taskId    Int      @map("task_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  commit GitCommit @relation(fields: [commitId], references: [id], onDelete: Cascade)
+  task   Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([commitId, taskId])
+  @@index([taskId])
+  @@map("task_commits")
+}
